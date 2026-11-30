@@ -18,11 +18,13 @@ import com.tazer.taskorganizer.data.BackupRepository
 import com.tazer.taskorganizer.data.CalendarRepository
 import com.tazer.taskorganizer.data.CourseColorStore
 import com.tazer.taskorganizer.data.CloudSync
+import com.tazer.taskorganizer.data.RoutineRepository
 import com.tazer.taskorganizer.data.SubtaskRepository
 import com.tazer.taskorganizer.data.TazerDatabase
 import com.tazer.taskorganizer.integration.AndroidIntegration
 import com.tazer.taskorganizer.integration.networkAvailability
 import com.tazer.taskorganizer.timer.DailyBriefingAlarms
+import com.tazer.taskorganizer.timer.ReminderAlarms
 import com.tazer.taskorganizer.timer.FocusRuntime
 import com.tazer.taskorganizer.ui.TazerApp
 import com.tazer.taskorganizer.ui.TazerViewModel
@@ -53,13 +55,17 @@ class MainActivity : ComponentActivity() {
                 return TazerViewModel(focus.taskRepository, CalendarRepository(database),
                     integration, focus, BuildConfig.DEBUG, SubtaskRepository(database),
                     CloudSync(database, integration::syncRpc), networkAvailability(applicationContext),
-                    CourseColorStore(applicationContext), BackupRepository(database)) as T
+                    CourseColorStore(applicationContext), BackupRepository(database), RoutineRepository(database),
+                    focus.plannerPreferences) as T
             }
         }
         model = ViewModelProvider(this, factory)[TazerViewModel::class.java]
         routeIntent(intent)
         // Restores briefing alarms after an in-place upgrade or a force stop.
-        lifecycleScope.launch(Dispatchers.IO) { DailyBriefingAlarms.reschedule(applicationContext) }
+        lifecycleScope.launch(Dispatchers.IO) {
+            DailyBriefingAlarms.reschedule(applicationContext)
+            ReminderAlarms.reschedule(applicationContext)
+        }
         setContent {
             TazerApp(model, ::startActivity, ::requestNotifications, permissionRefresh,
                 scheduleRequest = scheduleRequest, onScheduleOpened = { scheduleRequest = 0 })

@@ -66,6 +66,27 @@ Komponen bersama: `NeuCard` (kartu timbul radius 20 dp, garis `outline` 35%), `N
 4. **Tugas.** Kolom cari berupa pill cekung 44 dp dengan placeholder `bodyMedium`, sedangkan teks yang diketik tetap `bodyLarge`. Chip kesulitan dan mata kuliah pindah ke panel **Filter** ([referensi §5](references/README.md)). Kartu tugas mendapat inset bawah 16 dp di bawah baris ikon aksi.
 5. **Highlight biru.** `PrimaryButton` (fill biru, teks putih, raised) menggantikan semua `Button` Material. Tanggal dan Jam Deadline, Impor Paket Tugas, Scan Foto / Screenshot, Cek Update, dan Sinkronkan sekarang ikut naik menjadi aksi utama.
 
+## Aksen tema (v2.0.0)
+
+Pengaturan → Tema menampilkan segmen Light | Dark | System dan enam swatch aksen. `Neu.light(accent)` dan `Neu.dark(accent)` mengganti `accent` dan `fill`; kanvas, ink, muted, dan outline tidak berubah. Container primer diturunkan dengan campuran sRGB (`blend`) dari seed yang sama.
+
+| Aksen | Light (teks & fill) | Dark teks | Dark fill |
+| --- | --- | --- | --- |
+| Biru (default, = 1.9.1) | `#2254E6` | `#4F94FF` | `#2D66EB` |
+| Oranye | `#A8420A` | `#FF9F5A` | `#C2410C` |
+| Merah | `#C0262D` | `#FF7B80` | `#C62828` |
+| Hijau | `#11713A` | `#4CD685` | `#15803D` |
+| Ungu | `#6D3FD9` | `#B79BFF` | `#7448E0` |
+| Teal | `#0A6E6B` | `#3DD1C4` | `#0F766E` |
+
+`NeumorphicTokensTest.everyAccentKeepsFourAndAHalfInLightAndDark` menegakkan untuk setiap aksen: teks aksen ≥ 4,5:1 di `canvas`, kedua ujung gradien, `surface`, dan `recessed`; label putih ≥ 4,5:1 di `fill`; `onAccent` ≥ 4,5:1 di `accent`; serta `onPrimaryContainer` di `primaryContainer` dan `primary` di kanvas ≥ 4,5:1. Yang ikut aksen: PrimaryButton, FAB `+`, tab aktif, gerigi, Back, segmen aktif, chip terpilih, Filter/Deadline/Impor, Sign In/Sign Up, grafik Statistik (via `primary`), dan angka waktu widget.
+
+## Hari Ini dan FAB (v2.0.0)
+
+1. **Hari Ini** menjadi tab pertama dan layar pembuka. Header berisi tanggal, ringkasan "N blok · jeda X menit", dan `PrimaryButton` **↻ Atur Ulang** (glyph `Refresh`). Kartu timeline memakai garis tepi kiri 6 dp per lapisan (Jadwal Tetap `secondary`, Acara `tertiary`, Rutinitas `primary`, Tugas `onSurfaceVariant`, urusan mendadak `error`), tag lapisan, chip kategori, dan durasi. Rutinitas punya tombol ✎, **Geser**, dan **Selesai**; tugas punya tombol timer dan **Geser**.
+2. Di antara dua blok ada pil cekung **Jeda transisi X menit** (target ≥ 36 dp tinggi, label aksesibilitas menjelaskan aksi) yang membuka sheet **Edit Lama Jeda Antar-Lapisan**. Editor yang sama ada di Pengaturan.
+3. FAB `+` adalah `NeuAccentSquircle` 56 dp di slot FAB Scaffold, sehingga selalu berada di atas bottom bar dan Floating Timer Deck. Ikon berputar 45° menjadi `×`. Opsi menu adalah pill `NeuCard` yang muncul ke atas, dan scrim kanvas 72% di belakangnya menutup menu saat diketuk.
+
 ## Remember Me
 
 Kotak **Remember Me** (default aktif) disimpan di SharedPreferences `tazer_login` dengan kunci `remember_session`. Saat aktif, perilakunya sama seperti v1.8.0: sesi Supabase terenkripsi di `SessionVault`. Saat nonaktif, `AndroidIntegration.persist` menghapus sesi tersimpan, sehingga sesi hanya hidup selama proses berjalan dan cold start berikutnya kembali ke login. Mematikan kotak saat masuk langsung menghapus salinan di disk. Token tidak pernah keluar dari perangkat.

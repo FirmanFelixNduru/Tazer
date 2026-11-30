@@ -36,4 +36,25 @@ class NeumorphicTokensTest {
         // The Sign In label sits on the #2254E6 stop of the gradient.
         assertTrue(ratio(Color.White, Color(0xFF2254E6)) >= 4.5)
     }
+
+    @Test
+    fun everyAccentKeepsFourAndAHalfInLightAndDark() {
+        assertEquals(6, TazerAccent.entries.size)
+        assertEquals(Neu.Light.accent, Neu.light(TazerAccent.BLUE).accent)
+        for (accent in TazerAccent.entries) {
+            for (neu in listOf(Neu.light(accent), Neu.dark(accent))) {
+                for (page in listOf(neu.canvas, neu.canvasTop, neu.canvasBottom, neu.surface, neu.recessed)) {
+                    assertTrue("${accent.label} accent text", ratio(neu.accent, page) >= 4.5)
+                }
+                assertTrue("${accent.label} white on fill", ratio(neu.onFill, neu.fill) >= 4.5)
+                assertTrue("${accent.label} label on accent", ratio(neu.onAccent, neu.accent) >= 4.5)
+            }
+            for (dark in listOf(false, true)) {
+                val scheme = tazerColorScheme(dark, accent)
+                assertTrue("${accent.label} primary", ratio(scheme.onPrimary, scheme.primary) >= 4.5)
+                assertTrue("${accent.label} container", ratio(scheme.onPrimaryContainer, scheme.primaryContainer) >= 4.5)
+                assertTrue("${accent.label} primary on canvas", ratio(scheme.primary, scheme.background) >= 4.5)
+            }
+        }
+    }
 }

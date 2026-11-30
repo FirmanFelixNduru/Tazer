@@ -1,5 +1,7 @@
 package com.tazer.taskorganizer.data
 
+import com.tazer.taskorganizer.domain.DayPart
+import com.tazer.taskorganizer.domain.RoutineSpec
 import androidx.room.withTransaction
 import androidx.sqlite.db.SimpleSQLiteQuery
 import java.time.Instant
@@ -22,12 +24,15 @@ data class BackupData(
     val events: List<CalendarEvent>,
     val sessions: List<WorkSession>,
     val courseColors: Map<String, Int>,
+    /** Since 2.0.0; routines are device-local, so the backup is how they move between phones. */
+    val routines: List<Routine> = emptyList(),
 )
 
 data class BackupCounts(
     val tasks: Int, val subtasks: Int, val fixedSchedules: Int, val events: Int, val sessions: Int, val duplicates: Int,
+    val routines: Int = 0,
 ) {
-    val totalNew get() = tasks + subtasks + fixedSchedules + events + sessions
+    val totalNew get() = tasks + subtasks + fixedSchedules + events + sessions + routines
 }
 
 data class BackupPreview(val ownerUid: String, val data: BackupData, val counts: BackupCounts, val profileChanges: Boolean)
@@ -69,6 +74,11 @@ object TazerBackup {
                 "actualWorkMs" to it.actualWorkMs)
         }))
         put("courseColors", JSONObject(data.courseColors.toSortedMap()))
+        put("routines", JSONArray(data.routines.map {
+            obj("id" to it.id, "title" to it.title, "category" to it.category, "durationMinutes" to it.durationMinutes,
+                "daysMask" to it.daysMask, "dayPart" to it.dayPart, "fixedStartMinute" to it.fixedStartMinute,
+                "priority" to it.priority, "active" to it.active, "createdAt" to it.createdAt)
+        }))
     }.toString(2)
 
     /** Parses and validates a whole file; any defect rejects it with [IllegalArgumentException]. */
@@ -127,13 +137,24 @@ object TazerBackup {
                 long(it, "startedAt"), long(it, "endedAt"), long(it, "actualWorkMs")?.also { ms -> require(ms >= 0) },
                 null, null, null, null, 0L)
         }
-        require(tasks.size + subtasks.size + fixed.size + events.size + sessions.size <= MAX_ROWS)
+        // Optional since 2.0.0; older backups simply omit it.
+        val routines = if (root.has("routines")) rows(root, "routines") {
+            Routine(id(it), "", text(it, "title", 1, 120), text(it, "category", 0, 60),
+                it.getInt("durationMinutes").also { minutes -> require(minutes in RoutineSpec.DURATION_RANGE) },
+                it.getInt("daysMask").also { mask -> require(mask in 1..RoutineSpec.EVERY_DAY) },
+                DayPart.fromName(it.getString("dayPart")).name,
+                int(it, "fixedStartMinute")?.also { minute -> require(minute in 0..1439) },
+                it.getInt("priority").also { priority -> require(priority in 1..3) },
+                it.getBoolean("active"), it.getLong("createdAt"))
+        } else emptyList()
+        require(tasks.size + subtasks.size + fixed.size + events.size + sessions.size + routines.size <= MAX_ROWS)
+        require(routines.map { it.id }.let { it.size == it.toSet().size })
         require(listOf(tasks.map { it.id }, subtasks.map { it.id }, fixed.map { it.id }, events.map { it.id },
             sessions.map { it.id }).all { it.size == it.toSet().size })
         val taskIds = tasks.mapTo(mutableSetOf()) { it.id }
         require(subtasks.all { it.taskId in taskIds } && sessions.all { it.taskId in taskIds })
         BackupData(profile, tasks, subtasks, fixed, events, sessions,
-            CourseColorStore.decode(root.optJSONObject("courseColors")?.toString()))
+            CourseColorStore.decode(root.optJSONObject("courseColors")?.toString()), routines)
     } catch (failure: JSONException) {
         throw IllegalArgumentException("Backup tidak valid.", failure)
     }
@@ -175,6 +196,7 @@ class BackupRepository(private val database: TazerDatabase) {
             // Only finished history is portable; plans are rebuilt and live timers stay on this device.
             dao.observeWorkSessions(uid).first().filter { it.state == WorkSessionState.DONE },
             courseColors,
+            database.routineDao().findRoutines(uid),
         )
     }
 
@@ -195,12 +217,14 @@ class BackupRepository(private val database: TazerDatabase) {
         plan.fixed.forEach { dao.insertFixedSchedule(it) }
         plan.events.forEach { calendar.insertEvent(it) }
         if (plan.sessions.isNotEmpty()) dao.insertSessions(plan.sessions)
+        plan.routines.forEach { database.routineDao().insertRoutine(it) }
         plan.counts
     }
 
     private class Plan(
         val tasks: List<Task>, val subtasks: List<Subtask>, val fixed: List<FixedSchedule>,
         val events: List<CalendarEvent>, val sessions: List<WorkSession>, val counts: BackupCounts,
+        val routines: List<Routine> = emptyList(),
     )
 
     /**
@@ -242,8 +266,12 @@ class BackupRepository(private val database: TazerDatabase) {
             val (id, insert) = resolve("WorkSession", row.id)
             row.copy(id = id, ownerUid = uid, taskId = taskIds.getValue(row.taskId)).takeIf { insert }
         }
+        val routines = data.routines.mapNotNull { row ->
+            val (id, insert) = resolve("Routine", row.id)
+            row.copy(id = id, ownerUid = uid).takeIf { insert }
+        }
         return Plan(tasks, newSubtasks, fixed, events, sessions,
-            BackupCounts(tasks.size, newSubtasks.size, fixed.size, events.size, sessions.size, duplicates))
+            BackupCounts(tasks.size, newSubtasks.size, fixed.size, events.size, sessions.size, duplicates, routines.size), routines)
     }
 
     private fun owner(table: String, id: String): String? =

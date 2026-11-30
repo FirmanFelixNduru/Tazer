@@ -27,6 +27,7 @@ class FocusReceiver : BroadcastReceiver() {
                     if (event == null) {
                         // Boot, clock, and zone changes also restore the Daily Briefing alarms.
                         DailyBriefingAlarms.reschedule(application)
+                        ReminderAlarms.reschedule(application)
                         runtime.onSystemChange(action)
                     } else {
                         runtime.onEvent(event)

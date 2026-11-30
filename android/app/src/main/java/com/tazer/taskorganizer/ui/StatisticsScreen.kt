@@ -164,10 +164,10 @@ internal fun StatisticsScreen(workspace: Workspace, state: TazerState, zone: Zon
         }
         item {
             Column(Modifier.padding(top = 18.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                StatisticsHeading("Fokus per mata kuliah")
+                StatisticsHeading("Fokus per kategori")
                 if (stats.courses.isEmpty()) {
                     Text(
-                        "Durasi per mata kuliah muncul setelah sesi fokus tercatat.",
+                        "Durasi per kategori muncul setelah sesi fokus tercatat.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

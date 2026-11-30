@@ -2,6 +2,7 @@ package com.tazer.taskorganizer.data
 
 import com.tazer.taskorganizer.domain.ScheduleDraft
 import androidx.room.withTransaction
+import com.tazer.taskorganizer.domain.DailyPlanner
 import com.tazer.taskorganizer.domain.FocusClock
 import com.tazer.taskorganizer.domain.FocusMoment
 import com.tazer.taskorganizer.domain.FocusPreset
@@ -19,8 +20,16 @@ import java.time.ZoneId
 import java.util.UUID
 import kotlinx.coroutines.flow.Flow
 
+/** Layers 2–3 and Atur Ulang inputs that the task layer must respect (docs/SCHEDULER_SPEC.md#auto-planner-4-lapisan). */
+data class PlannerLayers(
+    val blocks: List<TimeBlock> = emptyList(),
+    val bufferMinutes: Int = 0,
+    val notBefore: Map<String, Long> = emptyMap(),
+)
+
 class TaskRepository(
     private val database: TazerDatabase,
+    private val layers: suspend (UserProfile, List<SchedulingTask>, Long) -> PlannerLayers = { _, _, _ -> PlannerLayers() },
     private val focusPreset: (String) -> FocusPreset = { FocusPreset.DEFAULT },
 ) {
     private val dao = database.tazerDao()
@@ -532,13 +541,15 @@ class TaskRepository(
         retained: WorkSession? = null,
     ): SchedulePlan {
         val uid = profile.ownerUid
+        val open = database.routineDao().openSubtasks(uid).associate { it.taskId to it.open }
         val tasks = dao.findOpenTasks(uid).map { task ->
-            val schedulingTask = task.toSchedulingTask()
+            val schedulingTask = task.toSchedulingTask().copy(openSubtasks = open[task.id] ?: 0)
             if (retained != null && task.id == retained.taskId) {
                 schedulingTask.copy(remainingMinutes = task.remainingMinutes - retained.plannedMinutes)
             } else schedulingTask
         }
-        val plan = Scheduler.plan(
+        val planner = layers(profile, tasks, now)
+        val plan = DailyPlanner.planTasks(
             tasks = tasks,
             rules = rules,
             zone = ZoneId.of(profile.zoneId),
@@ -548,6 +559,9 @@ class TaskRepository(
             busyUntilAt = profile.busyUntilAt,
             reserved = listOfNotNull(reserved),
             preset = preset,
+            layerBlocks = planner.blocks,
+            bufferMinutes = planner.bufferMinutes,
+            notBefore = planner.notBefore,
         )
         val unmatched = plan.sessions.toMutableSet()
         val staleIds = pendingFocus(uid).filterNot { unmatched.remove(it.toPlannedWork()) }.map { it.id }

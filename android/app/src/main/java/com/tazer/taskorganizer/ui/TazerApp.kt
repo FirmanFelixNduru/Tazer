@@ -1,5 +1,16 @@
 package com.tazer.taskorganizer.ui
 
+import androidx.compose.ui.zIndex
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.clip
+import androidx.compose.material3.ColorScheme
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.platform.LocalLayoutDirection
 import android.content.Intent
@@ -74,12 +85,12 @@ import com.tazer.taskorganizer.timer.FocusRuntime
 import com.tazer.taskorganizer.widget.FocusWidget
 import java.time.ZoneId
 
-// Blue-white neumorphic palette (docs/UI_NEUMORPHIC_SPEC.md); background and surface are the Neu canvas.
-private val DayColors = lightColorScheme(
-    primary = Color(0xFF2254E6),
+// Neumorphic palette (docs/UI_NEUMORPHIC_SPEC.md); background and surface are the Neu canvas, primary follows the accent.
+internal fun tazerColorScheme(dark: Boolean, accent: TazerAccent): ColorScheme = if (!dark) lightColorScheme(
+    primary = accent.light,
     onPrimary = Color.White,
-    primaryContainer = Color(0xFFD6E2FF),
-    onPrimaryContainer = Color(0xFF0B2A80),
+    primaryContainer = blend(accent.light, Color.White, .84f),
+    onPrimaryContainer = blend(accent.light, Color.Black, .55f),
     secondary = Color(0xFF4A5A86),
     secondaryContainer = Color(0xFFDCE3F6),
     onSecondaryContainer = Color(0xFF1B2747),
@@ -100,13 +111,11 @@ private val DayColors = lightColorScheme(
     surfaceContainer = Color(0xFFE7EDF8),
     surfaceContainerHigh = Color(0xFFE1E8F5),
     surfaceContainerHighest = Color(0xFFDAE2F1),
-)
-
-private val NightColors = darkColorScheme(
-    primary = Neu.Dark.accent,
+) else darkColorScheme(
+    primary = accent.darkText,
     onPrimary = Neu.Dark.onAccent,
-    primaryContainer = Color(0xFF1E3A6E),
-    onPrimaryContainer = Color(0xFFD6E2FF),
+    primaryContainer = blend(accent.darkFill, Neu.Dark.canvas, .55f),
+    onPrimaryContainer = blend(accent.darkText, Color.White, .7f),
     secondary = Color(0xFFB4C2E6),
     onSecondary = Color(0xFF1B2747),
     secondaryContainer = Color(0xFF2A3550),
@@ -129,10 +138,10 @@ private val NightColors = darkColorScheme(
     surfaceContainerHighest = Color(0xFF2A3344),
 )
 
-private val Sections = listOf("Tugas", "Jadwal", "Kalender", "Pengaturan", "Statistik")
-private val SectionGlyphs = listOf(TazerGlyph.Tasks, TazerGlyph.Timeline, TazerGlyph.Calendar, TazerGlyph.Settings, TazerGlyph.Statistics)
+private val Sections = listOf("Tugas", "Hari Ini", "Kalender", "Pengaturan", "Statistik")
+private val SectionGlyphs = listOf(TazerGlyph.Tasks, TazerGlyph.Today, TazerGlyph.Calendar, TazerGlyph.Settings, TazerGlyph.Statistics)
 private const val SettingsSection = 3
-// Bottom bar since v1.9.1: Jadwal, Tugas, Kalender, Statistik. Pengaturan opens from the gear at the top right.
+// Bottom bar since v2.0.0: Hari Ini, Tugas, Kalender, Statistik. Pengaturan opens from the gear at the top right.
 private val TabOrder = listOf(1, 0, 2, 4)
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -145,6 +154,7 @@ fun TazerApp(
     val context = LocalContext.current
     val themePreference = remember(context) { ThemePreference(context.applicationContext) }
     var theme by remember(themePreference) { mutableStateOf(themePreference.read()) }
+    var accent by remember(themePreference) { mutableStateOf(themePreference.readAccent()) }
     val dark = theme.isDark()
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(state.message) {
@@ -153,9 +163,9 @@ fun TazerApp(
         model.showMessage(null)
     }
     ThemeSystemBars(dark)
-    MaterialTheme(colorScheme = if (dark) NightColors else DayColors) {
+    MaterialTheme(colorScheme = remember(dark, accent) { tazerColorScheme(dark, accent) }) {
         val coursePalette = remember(state.courseColors, dark) { CoursePalette(state.courseColors, dark) }
-        CompositionLocalProvider(LocalTazerDark provides dark, LocalCoursePalette provides coursePalette) {
+        CompositionLocalProvider(LocalTazerDark provides dark, LocalTazerAccent provides accent, LocalCoursePalette provides coursePalette) {
         val workspace = state.data
         when {
             state.recovery || state.uid == null -> Box(Modifier.fillMaxSize().neuCanvas(neu())) {
@@ -174,7 +184,11 @@ fun TazerApp(
                 }
             }
             else -> WorkspaceScreen(state, workspace, model, snackbar, launch, requestNotifications, permissionRefresh,
-                theme, scheduleRequest, onScheduleOpened) { selected ->
+                theme, accent, scheduleRequest, onScheduleOpened, setAccent = { selected ->
+                    themePreference.saveAccent(selected)
+                    accent = selected
+                    FocusWidget.refresh(context)
+                }) { selected ->
                 themePreference.save(selected)
                 theme = selected
                 FocusWidget.refresh(context)
@@ -189,17 +203,20 @@ fun TazerApp(
 private fun WorkspaceScreen(
     state: TazerState, workspace: Workspace, model: TazerViewModel, snackbar: SnackbarHostState,
     launch: (Intent) -> Unit, requestNotifications: () -> Unit, permissionRefresh: Int,
-    theme: TazerThemeMode, scheduleRequest: Int, onScheduleOpened: () -> Unit, setTheme: (TazerThemeMode) -> Unit,
+    theme: TazerThemeMode, accent: TazerAccent, scheduleRequest: Int, onScheduleOpened: () -> Unit,
+    setAccent: (TazerAccent) -> Unit, setTheme: (TazerThemeMode) -> Unit,
 ) {
-    var section by rememberSaveable(state.uid) { mutableIntStateOf(0) }
-    var lastTab by rememberSaveable(state.uid) { mutableIntStateOf(0) }
+    // Hari Ini is the home tab since v2.0.0.
+    var section by rememberSaveable(state.uid) { mutableIntStateOf(1) }
+    var lastTab by rememberSaveable(state.uid) { mutableIntStateOf(1) }
+    var addMenu by rememberSaveable(state.uid) { mutableStateOf(false) }
     val openSettings = { lastTab = section; section = SettingsSection }
     var taskEditorId by rememberSaveable(state.uid) { mutableStateOf<String?>(null) }
     var archivedTab by rememberSaveable(state.uid) { mutableStateOf(false) }
     var viewDay by rememberSaveable(state.uid) { mutableStateOf<String?>(null) }
     var deferDialog by rememberSaveable(state.uid) { mutableStateOf(false) }
     var permissionDialog by rememberSaveable(state.uid) { mutableStateOf(false) }
-    // "events" or "fixed": full pages opened from the Kalender + menu (and Kalender edit for events).
+    // "events", "fixed" or "routines": full pages opened from the + menus (and edit actions).
     var page by rememberSaveable(state.uid) { mutableStateOf<String?>(null) }
     var pageEventId by rememberSaveable(state.uid) { mutableStateOf<String?>(null) }
     val sectionState = rememberSaveableStateHolder()
@@ -213,6 +230,7 @@ private fun WorkspaceScreen(
     val onPage = page != null && !inFocus
     val editing = taskEditorId != null && !inFocus && !onPage
     val openEvents: (String?) -> Unit = { id -> pageEventId = id; page = "events" }
+    val openRoutines: (String?) -> Unit = { id -> pageEventId = id; page = "routines" }
     val closePage = { page = null; pageEventId = null }
     val editedTask = workspace.tasks.firstOrNull { it.id == taskEditorId }
     val closeEditor = { taskEditorId = null }
@@ -226,6 +244,7 @@ private fun WorkspaceScreen(
             onScheduleOpened()
         }
     }
+    BackHandler(enabled = addMenu) { addMenu = false }
     BackHandler(enabled = editing, onBack = closeEditor)
     BackHandler(enabled = onPage, onBack = closePage)
     BackHandler(enabled = inFocus, onBack = model::closeFocus)
@@ -236,7 +255,11 @@ private fun WorkspaceScreen(
                 title = {
                     Text(when {
                         inFocus -> "Timer fokus"
-                        onPage -> if (page == "events") "Acara" else "Jadwal Tetap"
+                        onPage -> when (page) {
+                            "events" -> "Acara"
+                            "routines" -> "Rutinitas"
+                            else -> "Jadwal Tetap"
+                        }
                         editing -> if (editedTask == null) "Tambah tugas" else "Edit tugas"
                         else -> Sections[section]
                     })
@@ -281,7 +304,7 @@ private fun WorkspaceScreen(
                     TabOrder.forEach { index ->
                         NavigationBarItem(
                             selected = section == index,
-                            onClick = { section = index },
+                            onClick = { section = index; addMenu = false },
                             icon = { TazerIcon(SectionGlyphs[index]) },
                             label = { Text(Sections[index], maxLines = 1, overflow = TextOverflow.Ellipsis) },
                             colors = NavigationBarItemDefaults.colors(
@@ -294,22 +317,32 @@ private fun WorkspaceScreen(
             }
         },
         floatingActionButton = {
-            if (section == 0 && !inFocus && !editing && !onPage && !archivedTab) {
-                val neu = neu()
-                FloatingActionButton(
-                    onClick = { taskEditorId = "" },
-                    modifier = Modifier.neumorphicRaised(neu, 18.dp, fill = neu.fill)
-                        .semantics { contentDescription = "Tambah tugas" },
-                    shape = RoundedCornerShape(18.dp),
-                    containerColor = neu.fill,
-                    contentColor = neu.onFill,
-                    elevation = FloatingActionButtonDefaults.elevation(0.dp, 0.dp, 0.dp, 0.dp),
-                ) { TazerIcon(TazerGlyph.Add) }
+            // One + per tab, bottom-right above the bottom bar (and above the Floating Timer Deck, which lives in it).
+            if (!inFocus && !editing && !onPage && section != SettingsSection && section != 4) {
+                val options = when (section) {
+                    1 -> listOf(
+                        AddOption("Jadwal Rutinitas", TazerGlyph.Timeline) { openRoutines(null) },
+                        AddOption("Acara", TazerGlyph.Calendar) { openEvents(null) },
+                    )
+                    2 -> listOf(
+                        AddOption("Tambah Acara", TazerGlyph.Calendar) { openEvents(null) },
+                        AddOption("Jadwal Tetap", TazerGlyph.Timeline) { page = "fixed" },
+                    )
+                    else -> emptyList()
+                }
+                AddFab(
+                    expanded = addMenu, options = options, enabled = !state.busy,
+                    description = if (section == 0) "Tambah tugas" else "Tambah ke jadwal",
+                    toggle = { if (options.isEmpty()) taskEditorId = "" else addMenu = !addMenu },
+                    close = { addMenu = false },
+                )
             }
         },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter) {
+            if (addMenu) Box(Modifier.fillMaxSize().zIndex(1f).background(MaterialTheme.colorScheme.background.copy(alpha = .72f))
+                .clickable(interactionSource = null, indication = null, onClickLabel = "Tutup menu tambah") { addMenu = false })
             Column(Modifier.widthIn(max = 720.dp).fillMaxSize()) {
                 if (focusTarget != null) {
                     if (focusedSession != null && focusedTask != null) {
@@ -318,24 +351,23 @@ private fun WorkspaceScreen(
                         Text("Memuat sesi…", modifier = Modifier.padding(20.dp))
                     }
                 } else if (onPage) {
-                    if (page == "events") {
-                        EventsPage(workspace, state, zone, model, pageEventId) { pageEventId = it }
-                    } else {
-                        FixedSchedulesPage(workspace, state, zone, model)
+                    when (page) {
+                        "events" -> EventsPage(workspace, state, zone, model, pageEventId) { pageEventId = it }
+                        "routines" -> RoutinesPage(workspace, state, model, pageEventId) { pageEventId = it }
+                        else -> FixedSchedulesPage(workspace, state, zone, model)
                     }
                 } else if (editing) {
-                    TaskEditor(editedTask, zone, state.subscription?.tier, state.busy, model, closeEditor)
+                    TaskEditor(editedTask, zone, state.subscription?.tier, state.busy, model, categorySuggestions(state, workspace), closeEditor)
                 } else when (section) {
                     0 -> TasksScreen(workspace, state, zone, archivedTab, { archivedTab = it }, model) {
                         taskEditorId = it.id
                     }
-                    1 -> TimelineScreen(
+                    1 -> TodayScreen(
                         workspace, state, zone, viewDay?.let(java.time.LocalDate::parse) ?: localDate(state.now, zone),
-                        { viewDay = it.toString() }, model::openFocus, { deferDialog = true },
-                        model.focus.focusSettings().preset,
+                        { viewDay = it.toString() }, model, model::openFocus, openRoutines, model.focus.focusSettings().preset,
                     )
-                    2 -> sectionState.SaveableStateProvider("calendar") { CalendarScreen(workspace, state, zone, model, openEvents) { page = "fixed" } }
-                    3 -> SettingsScreen(workspace, state, model, theme, setTheme, permissionRefresh, requestNotifications) {
+                    2 -> sectionState.SaveableStateProvider("calendar") { CalendarScreen(workspace, state, zone, model, openEvents) }
+                    3 -> SettingsScreen(workspace, state, model, theme, setTheme, accent, setAccent, permissionRefresh, requestNotifications) {
                         permissionDialog = true
                     }
                     4 -> sectionState.SaveableStateProvider("statistics") { StatisticsScreen(workspace, state, zone) }
@@ -397,7 +429,7 @@ internal fun TimerIconButton(label: String, onClick: () -> Unit) {
 }
 
 internal enum class TazerGlyph { Tasks, Timeline, Calendar, Settings, Statistics, Timer, Previous, Next, Down, Edit, Delete, Check, Add, Camera, Image, Search, Share, CsvFile, ExcelFile,
-    Moon, Sun, Mail, Lock, Eye, EyeOff, ArrowRight, Google, Gear, Back, FilterList }
+    Moon, Sun, Mail, Lock, Eye, EyeOff, ArrowRight, Google, Gear, Back, FilterList, Refresh, Play, Today }
 
 @Composable
 internal fun TazerIcon(glyph: TazerGlyph, description: String? = null) {
@@ -414,6 +446,27 @@ internal fun TazerIcon(glyph: TazerGlyph, description: String? = null) {
             drawLine(ink, point(x1, y1), point(x2, y2), strokeWidth = 1.8.dp.toPx(), cap = StrokeCap.Round)
         }
         when (glyph) {
+            TazerGlyph.Refresh -> {
+                // Open circular arrow (↻) with its head at the top right.
+                drawArc(ink, -60f, 290f, false, point(.20f, .20f), Size(size.width * .60f, size.height * .60f),
+                    style = Stroke(1.8.dp.toPx(), cap = StrokeCap.Round))
+                line(.70f, .14f, .74f, .30f)
+                line(.74f, .30f, .58f, .32f)
+            }
+            TazerGlyph.Play -> {
+                drawPath(Path().apply {
+                    moveTo(size.width * .34f, size.height * .22f)
+                    lineTo(size.width * .78f, size.height * .5f)
+                    lineTo(size.width * .34f, size.height * .78f)
+                    close()
+                }, ink)
+            }
+            TazerGlyph.Today -> {
+                drawRect(ink, point(.16f, .23f), Size(size.width * .68f, size.height * .58f), style = Stroke(1.8.dp.toPx()))
+                line(.31f, .15f, .31f, .3f)
+                line(.69f, .15f, .69f, .3f)
+                drawCircle(ink, radius = 2.6.dp.toPx(), center = point(.5f, .58f))
+            }
             TazerGlyph.Tasks, TazerGlyph.Timeline -> {
                 if (glyph == TazerGlyph.Timeline) line(.22f, .23f, .22f, .77f)
                 listOf(.28f, .5f, .72f).forEach { y ->
@@ -622,3 +675,44 @@ internal fun TazerIcon(glyph: TazerGlyph, description: String? = null) {
 }
 
 internal val NumberKeyboard = KeyboardOptions(keyboardType = KeyboardType.Number)
+
+internal data class AddOption(val label: String, val glyph: TazerGlyph, val open: () -> Unit)
+
+/**
+ * The floating + (v2.0.0): an accent squircle with a white glyph that turns into × while its menu is open. With
+ * options it lifts a column of raised pills above itself; without options it opens the form directly.
+ */
+@Composable
+internal fun AddFab(
+    expanded: Boolean, options: List<AddOption>, enabled: Boolean, description: String, toggle: () -> Unit, close: () -> Unit,
+) {
+    val neu = neu()
+    val rotation by animateFloatAsState(if (expanded) 45f else 0f, label = "fab-rotation")
+    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (expanded) options.forEach { option ->
+            NeuCard(
+                Modifier.heightIn(min = 52.dp).semantics { contentDescription = option.label }, radius = 26.dp,
+                onClick = { close(); option.open() },
+            ) {
+                Row(Modifier.padding(horizontal = 18.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    CompositionLocalProvider(LocalContentColor provides neu.accent) { TazerIcon(option.glyph) }
+                    Text(option.label, style = MaterialTheme.typography.titleSmall, color = neu.ink)
+                }
+            }
+        }
+        NeuAccentSquircle(
+            Modifier.clip(RoundedCornerShape(18.dp))
+                .clickable(enabled = enabled, role = Role.Button, onClick = toggle)
+                .semantics {
+                    contentDescription = if (expanded) "Tutup menu tambah" else description
+                    if (options.isNotEmpty()) stateDescription = if (expanded) "Terbuka" else "Tertutup"
+                }
+                .testTag("add-fab"),
+        ) {
+            Box(Modifier.rotate(rotation)) {
+                CompositionLocalProvider(LocalContentColor provides neu.onFill) { TazerIcon(TazerGlyph.Add) }
+            }
+        }
+    }
+}

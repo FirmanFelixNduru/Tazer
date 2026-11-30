@@ -93,36 +93,6 @@ import kotlinx.coroutines.withContext
 
 private val shortDays = listOf("Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min")
 
-/** The single entry point, on Kalender: a royal-blue + squircle that offers an event or a weekly schedule. */
-@Composable
-internal fun ScheduleAddButton(openEvents: () -> Unit, openFixed: () -> Unit, enabled: Boolean = true) {
-    var open by remember { mutableStateOf(false) }
-    val neu = neu()
-    Box {
-        NeuAccentSquircle(
-            Modifier.clip(RoundedCornerShape(16.dp))
-                .clickable(enabled = enabled, role = Role.Button, onClick = { open = true })
-                .semantics { contentDescription = "Tambah ke jadwal" },
-            size = 52.dp,
-        ) { CompositionLocalProvider(LocalContentColor provides neu.onFill) { TazerIcon(TazerGlyph.Add) } }
-        DropdownMenu(
-            open, { open = false }, shape = RoundedCornerShape(18.dp), containerColor = neu.surface,
-            border = BorderStroke(1.dp, neu.outline.copy(alpha = .5f)),
-        ) {
-            DropdownMenuItem(
-                text = { Text("Tambah Acara") },
-                leadingIcon = { TazerIcon(TazerGlyph.Calendar) },
-                onClick = { open = false; openEvents() },
-            )
-            DropdownMenuItem(
-                text = { Text("Jadwal Tetap") },
-                leadingIcon = { TazerIcon(TazerGlyph.Timeline) },
-                onClick = { open = false; openFixed() },
-            )
-        }
-    }
-}
-
 /** Shared page frame so Acara and Jadwal Tetap read the same: heading, form card, then saved items. */
 @Composable
 private fun PageHeading(detail: String) {
@@ -475,7 +445,7 @@ private fun FixedForm(block: FixedSchedule?, busy: Boolean, model: TazerViewMode
     val valid = label.trim().length in 1..120 && days.isNotEmpty() && start != end
     FormCard {
         Text(if (block == null) "Input manual" else "Edit jadwal tetap", style = MaterialTheme.typography.titleMedium)
-        OutlinedTextField(label, { label = it }, Modifier.fillMaxWidth(), label = { Text("Nama jadwal / mata kuliah") }, singleLine = true, enabled = !busy)
+        OutlinedTextField(label, { label = it }, Modifier.fillMaxWidth(), label = { Text("Nama jadwal (kuliah, kerja, dll.)") }, singleLine = true, enabled = !busy)
         Text(if (block == null) "Hari berulang" else "Hari", style = MaterialTheme.typography.labelLarge)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             shortDays.forEachIndexed { index, name ->

@@ -77,71 +77,10 @@ import com.tazer.taskorganizer.domain.TaskSearch
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
 
-private data class TimelineRow(
-    val id: String, val title: String, val kind: String, val start: Long, val end: Long,
-    val session: WorkSession? = null, val course: String? = null, val description: String? = null,
-)
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-internal fun TimelineScreen(
-    workspace: Workspace, state: TazerState, zone: ZoneId, day: LocalDate, selectDay: (LocalDate) -> Unit,
-    openFocus: (WorkSession) -> Unit, defer: () -> Unit,
-    focusPreset: FocusPreset,
-) {
-    val today = localDate(state.now, zone)
-    val start = day.atStartOfDay(zone).toInstant().toEpochMilli()
-    val end = day.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
-    val rows = remember(workspace, day, zone, today) {
-        val fixedById = workspace.fixed.associateBy { it.id }
-        val tasksById = workspace.tasks.associateBy { it.id }
-        val rules = workspace.fixed.map { ScheduleRule(it.id, it.label, it.dayOfWeek, it.startMinute, it.endMinute) }
-        val fixedRows = Scheduler.fixedBlocksForDay(rules, day, zone).map { (rule, block) ->
-            val kind = if (fixedById.getValue(rule.id).kind == FixedScheduleKind.BREAK) "Istirahat" else "Jadwal tetap"
-            TimelineRow("fixed-" + rule.id, rule.label, kind, block.startAt, block.endAt)
-        }
-        val workRows = workspace.sessions.asSequence().filter {
-            (it.state == WorkSessionState.PENDING || it.state in ActiveFocusStates) &&
-                (it.plannedStartAt < end && it.plannedEndAt > start || it.state in ActiveFocusStates && day == today)
-        }.mapNotNull { session ->
-            val task = tasksById[session.taskId] ?: return@mapNotNull null
-            val startAt = session.startedAt ?: session.plannedStartAt
-            val duration = (session.cutoffElapsedMs ?: 0L) - (session.activeSinceElapsedMs ?: 0L)
-            val endAt = if (duration > 0) startAt + duration else session.plannedEndAt
-            TimelineRow("work-" + session.id, task.title, "Sesi fokus", startAt, endAt, session, task.course, task.description)
-        }.toList()
-        (fixedRows + workRows).sortedWith(compareBy<TimelineRow> { it.start }.thenBy { it.id })
-    }
-    Column(Modifier.padding(top = 12.dp)) {
-        DateSpinner(day, today, selectDay, Modifier.padding(horizontal = 20.dp))
-        LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 12.dp)) {
-            item {
-                OutlinedButton(onClick = defer, enabled = !state.busy) { Text("Saya lagi sibuk") }
-                FocusRhythm(focusPreset, Modifier.padding(top = 6.dp))
-                if (state.risks.isNotEmpty()) Text(
-                    "Risiko lewat deadline pada ${state.risks.size} tugas. Lihat tab Belum Selesai.",
-                    color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(vertical = 8.dp),
-                )
-                Row(Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 12.dp)) {
-                    Text("Jam", Modifier.width(68.dp), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text("Jadwal", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                if (day > today.plusDays(6)) Text("Sesi fokus direncanakan hingga tujuh hari ke depan.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            if (rows.isEmpty()) item {
-                Text("Tidak ada blok jadwal pada tanggal ini.", modifier = Modifier.padding(vertical = 24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            items(rows, key = { it.id }) { row ->
-                TimelineEntry(row, start, end, state.now, zone, day == today, openFocus)
-            }
-        }
-    }
-}
-
 private val SpinnerDateFormat = DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL).withLocale(Indonesian)
 
 @Composable
-private fun DateSpinner(day: LocalDate, today: LocalDate, selectDay: (LocalDate) -> Unit, modifier: Modifier = Modifier) {
+internal fun DateSpinner(day: LocalDate, today: LocalDate, selectDay: (LocalDate) -> Unit, modifier: Modifier = Modifier) {
     val startEpoch = rememberSaveable { day.toEpochDay() - 700_000 }
     val dayCount = 1_400_001
     val selectedIndex = (day.toEpochDay() - startEpoch).coerceIn(0, dayCount - 1L).toInt()
@@ -242,85 +181,22 @@ private fun DateSpinner(day: LocalDate, today: LocalDate, selectDay: (LocalDate)
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun TimelineEntry(row: TimelineRow, start: Long, end: Long, now: Long, zone: ZoneId, isToday: Boolean, openFocus: (WorkSession) -> Unit) {
-    val active = row.session?.state in ActiveFocusStates
-    val overtime = row.session?.state == WorkSessionState.OVERTIME
-    val status = when {
-        row.session?.state == WorkSessionState.PAUSED -> "Dijeda"
-        overtime -> "Lewat waktu · Lembur"
-        active -> "Sedang fokus"
-        row.start > now -> {
-            val minutes = ((row.start - now + 59_999) / 60_000)
-            if (minutes >= 60) "Dimulai dalam ${minutes / 60} jam ${minutes % 60} menit" else "Dimulai dalam $minutes menit"
-        }
-        row.end > now -> "Sedang berlangsung"
-        row.session != null -> "Waktu sesi terlewat"
-        else -> "Jadwal berakhir"
-    }
-    Row(Modifier.fillMaxWidth().padding(bottom = 16.dp), verticalAlignment = Alignment.Top) {
-        Column(Modifier.width(68.dp).padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(formatTime(maxOf(row.start, start), zone), style = MaterialTheme.typography.labelLarge)
-            Text(if (row.end >= end) "24:00" else formatTime(row.end, zone), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        Box(Modifier.padding(end = 10.dp).width(1.dp).height(100.dp).background(MaterialTheme.colorScheme.outlineVariant))
-        NeuCard(Modifier.weight(1f), radius = 18.dp) {
-            Column {
-                val colors = MaterialTheme.colorScheme
-                val banner = when {
-                    overtime -> colors.tertiaryContainer
-                    active -> colors.primaryContainer
-                    else -> colors.secondaryContainer
-                }
-                val bannerText = when {
-                    overtime -> colors.onTertiaryContainer
-                    active -> colors.onPrimaryContainer
-                    else -> colors.onSecondaryContainer
-                }
-                Text(status, Modifier.fillMaxWidth().background(banner).padding(horizontal = 16.dp, vertical = 10.dp), color = bannerText, style = MaterialTheme.typography.labelLarge)
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(row.title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f).semantics { heading() })
-                        if (row.session != null && (active || isToday && row.end > now)) {
-                            TimerIconButton(if (active) "Buka timer aktif" else "Buka timer") { openFocus(row.session) }
-                        }
-                    }
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        ScheduleTag(row.kind)
-                        row.course?.takeIf { it.isNotBlank() }?.let { CourseChip(it) }
-                        ScheduleTag("${((row.end - row.start) / 60_000).coerceAtLeast(1)} menit")
-                    }
-                    row.description?.takeIf { it.isNotBlank() }?.let {
-                        Text(it, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant,
-                            maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ScheduleTag(label: String) {
-    Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.surfaceContainerHighest) {
-        Text(label, Modifier.padding(horizontal = 10.dp, vertical = 5.dp), style = MaterialTheme.typography.labelMedium)
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
 internal fun SettingsScreen(
     workspace: Workspace, state: TazerState, model: TazerViewModel, theme: TazerThemeMode,
-    setTheme: (TazerThemeMode) -> Unit, permissionRefresh: Int, requestNotifications: () -> Unit,
-    openFocusSettings: () -> Unit,
+    setTheme: (TazerThemeMode) -> Unit, accent: TazerAccent, setAccent: (TazerAccent) -> Unit,
+    permissionRefresh: Int, requestNotifications: () -> Unit, openFocusSettings: () -> Unit,
 ) {
     val profile = workspace.profile
     LazyColumn(contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp)) {
         // Each settings group is one raised card on the canvas, in the same order as before.
         item {
-            SettingsCard { ThemeSetting(theme, setTheme) }
+            SettingsCard { ThemeSetting(theme, setTheme, accent, setAccent) }
             SettingsCard { DailyBriefingSetting(permissionRefresh, requestNotifications) }
             SettingsCard { ReleaseUpdateSetting() }
             SettingsCard { OutlinedButton(onClick = openFocusSettings) { Text("Pengaturan fokus") } }
+            SettingsCard { ReminderSetting(state.reminders, permissionRefresh, model::saveReminders, requestNotifications) }
+            SettingsCard { BufferEditor(state.planner.bufferMinutes, state.busy) { minutes -> model.saveBuffer(minutes) { model.showMessage("Jeda transisi $minutes menit diterapkan.") } } }
+            SettingsCard { CategorySetting(workspace, state, model) }
             state.cloudStatus?.let { status ->
                 SettingsCard {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -334,7 +210,9 @@ internal fun SettingsScreen(
         }
         item {
             SettingsCard {
-                CourseColorSetting(remember(workspace.tasks) { TaskSearch.courses(workspace.tasks.map { it.course }) },
+                CourseColorSetting(remember(workspace.tasks, workspace.routines) {
+                    TaskSearch.courses(workspace.tasks.map { it.course } + workspace.routines.map { it.category })
+                },
                     model::chooseCourseColor)
             }
             SettingsCard { DataBackupSetting(state.busy, model) }

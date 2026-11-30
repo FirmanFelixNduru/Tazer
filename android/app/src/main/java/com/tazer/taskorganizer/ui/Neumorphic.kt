@@ -61,28 +61,46 @@ internal class Neu(
     val canvasBrush get() = Brush.verticalGradient(listOf(canvasTop, canvasBottom))
 
     companion object {
-        val Light = Neu(
+        val Light = light(TazerAccent.BLUE)
+        val Dark = dark(TazerAccent.BLUE)
+
+        /** Light canvas tokens with the accent's fill; the default Biru is the v1.9.1 royal blue. */
+        fun light(accent: TazerAccent) = Neu(
             canvas = Color(0xFFEDF2FB), canvasTop = Color(0xFFF3F7FF), canvasBottom = Color(0xFFE7EEFB),
             surface = Color(0xFFF4F7FD), recessed = Color(0xFFE1E8F5),
             highlight = Color(0xF2FFFFFF), shade = Color(0xB8A9B9D8),
             ink = Color(0xFF141A2E), muted = Color(0xFF535E77), outline = Color(0xFF76839F),
-            accent = Color(0xFF2254E6), onAccent = Color.White, fill = Color(0xFF2254E6),
+            accent = accent.light, onAccent = Color.White, fill = accent.light,
         )
-        val Dark = Neu(
+
+        fun dark(accent: TazerAccent) = Neu(
             canvas = Color(0xFF141923), canvasTop = Color(0xFF19202C), canvasBottom = Color(0xFF10141C),
             surface = Color(0xFF1A2130), recessed = Color(0xFF0E1219),
             highlight = Color(0xFF222B3D), shade = Color(0xFF090C12),
             ink = Color(0xFFE6EAF2), muted = Color(0xFF9AA3B5), outline = Color(0xFF64708A),
-            accent = Color(0xFF4F94FF), onAccent = Color(0xFF08142E), fill = Color(0xFF2D66EB),
+            accent = accent.darkText, onAccent = Color(0xFF08142E), fill = accent.darkFill,
         )
 
-        /** Sign In fill: the white label sits on the #2254E6 middle stop (6.0:1). */
-        val SignInGradient = Brush.horizontalGradient(listOf(Color(0xFF2B82FF), Color(0xFF2254E6), Color(0xFF3B38D6)))
+        fun of(dark: Boolean, accent: TazerAccent) = if (dark) dark(accent) else light(accent)
+
+        /** Sign In fill: the white label sits on the accent fill middle stop (at least 4.5:1). */
+        val SignInGradient = signInGradient(TazerAccent.BLUE)
+        fun signInGradient(accent: TazerAccent) = Brush.horizontalGradient(
+            listOf(blend(accent.light, Color.White, .18f), accent.light, blend(accent.light, Color.Black, .14f)),
+        )
     }
 }
 
+/** Linear sRGB mix used to derive containers and gradient stops from one accent seed. */
+internal fun blend(from: Color, to: Color, amount: Float) = Color(
+    red = from.red + (to.red - from.red) * amount,
+    green = from.green + (to.green - from.green) * amount,
+    blue = from.blue + (to.blue - from.blue) * amount,
+    alpha = 1f,
+)
+
 @Composable
-internal fun neu(): Neu = if (LocalTazerDark.current) Neu.Dark else Neu.Light
+internal fun neu(): Neu = Neu.of(LocalTazerDark.current, LocalTazerAccent.current)
 
 /**
  * Extruded surface: a light shadow to the top-left and a cool dark one to the bottom-right, drawn with the
@@ -153,7 +171,7 @@ internal fun NeuCard(
     }
 }
 
-/** Royal-blue squircle used for the add actions (task FAB, Kalender +). */
+/** Accent squircle used for the add actions (the + FAB on Hari Ini, Tugas and Kalender). */
 @Composable
 internal fun NeuAccentSquircle(modifier: Modifier = Modifier, size: Dp = 56.dp, content: @Composable BoxScope.() -> Unit) {
     val neu = neu()
@@ -213,6 +231,7 @@ internal fun NeuIconAction(glyph: TazerGlyph, description: String, enabled: Bool
 @Composable
 internal fun PrimaryButton(
     onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true,
+    contentPadding: androidx.compose.foundation.layout.PaddingValues = ButtonDefaults.ContentPadding,
     content: @Composable RowScope.() -> Unit,
 ) {
     val neu = neu()
@@ -221,6 +240,7 @@ internal fun PrimaryButton(
         modifier = modifier.then(if (enabled) Modifier.neumorphicRaised(neu, 28.dp, 3.dp, neu.fill) else Modifier),
         enabled = enabled,
         colors = ButtonDefaults.buttonColors(containerColor = neu.fill, contentColor = neu.onFill),
+        contentPadding = contentPadding,
         content = content,
     )
 }

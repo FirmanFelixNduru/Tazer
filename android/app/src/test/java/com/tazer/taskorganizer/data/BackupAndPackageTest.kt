@@ -98,7 +98,7 @@ class BackupAndPackageTest {
         val pack = TaskPackages.from(task, data.subtasks.reversed())
         assertEquals(listOf("Gambar ERD", "Tulis laporan"), pack.subtasks)
         val text = TaskPackages.shareText(pack, ZoneId.of("Asia/Jakarta"))
-        assertTrue(text.contains("Mata kuliah: Basis Data"))
+        assertTrue(text.contains("Kategori: Basis Data"))
         assertTrue(text.contains("1. Gambar ERD"))
         assertTrue(text.contains(TaskPackages.LINK))
         assertTrue(text.contains(TaskPackages.PREFIX))

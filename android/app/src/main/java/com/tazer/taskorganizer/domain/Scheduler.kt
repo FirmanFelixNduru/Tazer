@@ -10,6 +10,8 @@ data class SchedulingTask(
     val createdAt: Long,
     val remainingMinutes: Int,
     val difficultyScore: Int,
+    /** Unchecked sub-tasks; breaks ties between equal priority and deadline (v2.0.0). */
+    val openSubtasks: Int = 0,
 )
 
 data class ScheduleRule(
@@ -287,7 +289,7 @@ object Scheduler {
         .filter { it.remainingMinutes > 0 }
         .map { Work(it, priorityScore(it, now), if (it.deadlineAt <= now) Long.MAX_VALUE else it.deadlineAt) }
         .sortedWith(compareByDescending<Work> { it.weight }
-            .thenBy { it.task.deadlineAt }.thenBy { it.task.createdAt }.thenBy { it.task.id })
+            .thenBy { it.task.deadlineAt }.thenByDescending { it.task.openSubtasks }.thenBy { it.task.createdAt }.thenBy { it.task.id })
         .toList()
 
     private class Work(val task: SchedulingTask, val weight: Int, val cutoff: Long) {

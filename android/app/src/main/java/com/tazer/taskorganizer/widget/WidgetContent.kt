@@ -1,6 +1,9 @@
 package com.tazer.taskorganizer.widget
 
 import android.content.Context
+import android.content.res.Configuration
+import androidx.compose.ui.graphics.toArgb
+import com.tazer.taskorganizer.ui.TazerAccent
 import android.os.Build
 import android.text.format.DateUtils
 import android.view.View
@@ -93,7 +96,9 @@ private fun activeWidget(session: WorkSession, title: String?, now: FocusMoment)
 
 private fun WorkSession.link(kind: FocusLinkKind) = FocusLink(ownerUid, id, revision, kind)
 
-internal fun widgetViews(context: Context, content: WidgetContent, theme: TazerThemeMode): RemoteViews =
+internal fun widgetViews(
+    context: Context, content: WidgetContent, theme: TazerThemeMode, accent: TazerAccent = TazerAccent.BLUE,
+): RemoteViews =
     RemoteViews(context.packageName, R.layout.focus_widget).apply {
         setTextViewText(R.id.focus_widget_title, content.title ?: context.getString(R.string.focus_widget_open_schedule))
         setTextViewText(R.id.focus_widget_status, context.getString(content.status))
@@ -127,5 +132,19 @@ internal fun widgetViews(context: Context, content: WidgetContent, theme: TazerT
             setTextColor(R.id.focus_widget_time, ContextCompat.getColor(context, primary))
             setTextColor(R.id.focus_widget_timer, ContextCompat.getColor(context, primary))
             setTextColor(R.id.focus_widget_status, ContextCompat.getColor(context, secondary))
+        }
+        // The countdown follows the chosen accent; accent text keeps 4.5:1 on both widget surfaces.
+        val lightAccent = accent.light.toArgb()
+        val darkAccent = accent.darkText.toArgb()
+        for (view in listOf(R.id.focus_widget_time, R.id.focus_widget_timer)) {
+            when {
+                theme == TazerThemeMode.LIGHT -> setTextColor(view, lightAccent)
+                theme == TazerThemeMode.DARK -> setTextColor(view, darkAccent)
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> setColorInt(view, "setTextColor", lightAccent, darkAccent)
+                else -> {
+                    val night = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+                    setTextColor(view, if (night) darkAccent else lightAccent)
+                }
+            }
         }
     }

@@ -175,12 +175,12 @@ private fun TaskFilterSheet(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 if (courses.isNotEmpty()) {
-                    SheetHeading("Mata Kuliah")
+                    SheetHeading("Kategori")
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         courses.forEach { (course, count) ->
                             val key = CourseColors.key(course)
                             val chosen = draft.courses.any { CourseColors.key(it) == key }
-                            FilterPill("$course ($count)", chosen, "Mata kuliah $course", multi = true, dot = course) {
+                            FilterPill("$course ($count)", chosen, "Kategori $course", multi = true, dot = course) {
                                 draft = draft.copy(courses = if (chosen) draft.courses.filterNot { CourseColors.key(it) == key }.toSet()
                                     else draft.courses + course)
                             }

@@ -11,6 +11,7 @@ import android.util.Log
 import com.tazer.taskorganizer.MainActivity
 import com.tazer.taskorganizer.data.TazerDatabase
 import com.tazer.taskorganizer.timer.FocusRuntime
+import com.tazer.taskorganizer.ui.TazerAccent
 import com.tazer.taskorganizer.ui.TazerThemeMode
 import com.tazer.taskorganizer.ui.ThemePreference
 import kotlinx.coroutines.CancellationException
@@ -65,7 +66,7 @@ class FocusWidget : AppWidgetProvider() {
         private var ownerGeneration = 0L
         private var ownerChanging = false
         private var observer: Job? = null
-        private var lastContent: Pair<WidgetContent, TazerThemeMode>? = null
+        private var lastContent: Triple<WidgetContent, TazerThemeMode, TazerAccent>? = null
         private var alarm: Pair<Int, Long>? = null
 
         internal fun refresh(context: Context) {
@@ -81,7 +82,7 @@ class FocusWidget : AppWidgetProvider() {
                 val ids = manager.getAppWidgetIds(component(context))
                 stopWatching(context)
                 if (ids.isNotEmpty()) {
-                    publish(context, manager, ids, WidgetContent(), ThemePreference(context).read())
+                    publish(context, manager, ids, WidgetContent(), ThemePreference(context).read(), ThemePreference(context).readAccent())
                 }
             } catch (failure: Exception) {
                 Log.w(TAG, "Could not clear widget for account change", failure)
@@ -132,8 +133,9 @@ class FocusWidget : AppWidgetProvider() {
                         return@withLock
                     }
                     val theme = ThemePreference(context).read()
-                    if (force || lastContent != (snapshot.content to theme)) {
-                        publish(context, manager, ids, snapshot.content, theme)
+                    val accent = ThemePreference(context).readAccent()
+                    if (force || lastContent != Triple(snapshot.content, theme, accent)) {
+                        publish(context, manager, ids, snapshot.content, theme, accent)
                     }
                     updateAlarm(context, snapshot, force)
                 }
@@ -165,17 +167,18 @@ class FocusWidget : AppWidgetProvider() {
             ids: IntArray,
             content: WidgetContent,
             theme: TazerThemeMode,
+            accent: TazerAccent,
         ) {
             val open = content.link?.let { FocusRuntime.get(context).widgetFocusIntent(it) }
                 ?.putExtra(EXTRA_WIDGET_LINK, true)
                 ?: Intent(context, MainActivity::class.java).setAction(ACTION_OPEN_SCHEDULE)
                     .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-            val views = widgetViews(context, content, theme)
+            val views = widgetViews(context, content, theme, accent)
             views.setOnClickPendingIntent(android.R.id.background, PendingIntent.getActivity(
                 context, WIDGET_CLICK, open, PendingIntent.FLAG_IMMUTABLE,
             ))
             manager.updateAppWidget(ids, views)
-            lastContent = content to theme
+            lastContent = Triple(content, theme, accent)
         }
 
         private fun stopWatching(context: Context) {

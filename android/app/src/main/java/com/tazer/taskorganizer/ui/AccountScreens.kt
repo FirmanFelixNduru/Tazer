@@ -185,9 +185,13 @@ internal fun LoginScreen(
                         Text("Batalkan login Google", color = neu.accent)
                     }
                 }
-            } else if (!model.demoAvailable) {
-                Text("Hubungkan pengaturan akun untuk menggunakan build ini.", color = neu.ink)
             }
+            // Lanjut Tanpa Akun: a full local workspace that never touches the Supabase Free quota.
+            Spacer(Modifier.height(14.dp))
+            TextButton(
+                onClick = model::openLocal, enabled = !state.busy,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+            ) { Text("Lanjut Tanpa Akun (Mode Lokal)", color = neu.accent, style = MaterialTheme.typography.titleSmall) }
             if (model.demoAvailable || model.mockAvailable) {
                 // Debug-only shortcuts stay as quiet text actions below the main hierarchy.
                 Spacer(Modifier.height(20.dp))
@@ -210,14 +214,15 @@ internal fun LoginScreen(
 @Composable
 private fun AmbientOrbs(neu: Neu) {
     val dark = LocalTazerDark.current
+    val accent = LocalTazerAccent.current
     Canvas(Modifier.fillMaxSize()) {
         fun orb(color: Color, x: Float, y: Float, radius: Float) {
             val center = Offset(size.width * x, size.height * y)
             val r = size.width * radius
             drawCircle(Brush.radialGradient(listOf(color, Color.Transparent), center = center, radius = r), r, center)
         }
-        orb(if (dark) Color(0x402254E6) else Color(0x4D2B82FF), .98f, .06f, .62f)
-        orb(if (dark) Color(0x2E3B38D6) else Color(0x333B38D6), .02f, .66f, .58f)
+        orb(accent.light.copy(alpha = if (dark) .25f else .3f), .98f, .06f, .62f)
+        orb(blend(accent.light, Color.Black, .14f).copy(alpha = if (dark) .18f else .2f), .02f, .66f, .58f)
         orb(neu.highlight.copy(alpha = if (dark) .55f else .8f), .18f, .14f, .42f)
     }
 }
@@ -225,6 +230,7 @@ private fun AmbientOrbs(neu: Neu) {
 @Composable
 private fun LogoBadge(neu: Neu) {
     val shape = RoundedCornerShape(28.dp)
+    val accent = LocalTazerAccent.current
     Box(
         Modifier.size(92.dp).neumorphicRaised(neu, 28.dp, 7.dp)
             .background(neu.surface, shape).border(1.dp, neu.outline.copy(alpha = .3f), shape)
@@ -240,7 +246,7 @@ private fun LogoBadge(neu: Neu) {
                     lineTo(w * .36f, h * .98f); lineTo(w * .84f, h * .40f); lineTo(w * .54f, h * .40f); close()
                 },
                 Brush.linearGradient(
-                    listOf(Color(0xFF2B82FF), Color(0xFF2254E6), Color(0xFF3B38D6)),
+                    accent.let { listOf(blend(it.light, Color.White, .18f), it.light, blend(it.light, Color.Black, .14f)) },
                     start = Offset(w * .5f, 0f), end = Offset(w * .5f, h),
                 ),
             )
@@ -287,15 +293,16 @@ private fun NeuField(
     )
 }
 
-/** Gradient pill; the centred white label sits on the #2254E6 stop (6.0:1). */
+/** Gradient pill; the centred white label sits on the accent fill stop (4.5:1 or more). */
 @Composable
 private fun SignInButton(label: String, enabled: Boolean, onClick: () -> Unit) {
     val neu = neu()
+    val accent = LocalTazerAccent.current
     val shape = RoundedCornerShape(30.dp)
     Box(
         Modifier.fillMaxWidth().height(58.dp)
-            .then(if (enabled) Modifier.neumorphicRaised(neu, 30.dp, 5.dp, Color(0xFF2254E6)) else Modifier)
-            .alpha(if (enabled) 1f else .5f).clip(shape).background(Neu.SignInGradient, shape)
+            .then(if (enabled) Modifier.neumorphicRaised(neu, 30.dp, 5.dp, accent.light) else Modifier)
+            .alpha(if (enabled) 1f else .5f).clip(shape).background(Neu.signInGradient(accent), shape)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
@@ -305,18 +312,18 @@ private fun SignInButton(label: String, enabled: Boolean, onClick: () -> Unit) {
                 .background(Color.White.copy(alpha = .92f)),
             contentAlignment = Alignment.Center,
         ) {
-            CompositionLocalProvider(LocalContentColor provides Color(0xFF2E45DE)) { TazerIcon(TazerGlyph.ArrowRight) }
+            CompositionLocalProvider(LocalContentColor provides accent.light) { TazerIcon(TazerGlyph.ArrowRight) }
         }
     }
 }
 
-/** White raised pill (canvas-matched in Dark) with the Sign In blue for text and border. */
+/** White raised pill (canvas-matched in Dark) with the accent for text and border. */
 @Composable
 private fun SignUpButton(label: String, enabled: Boolean, onClick: () -> Unit) {
     val neu = neu()
     val dark = LocalTazerDark.current
     val fill = if (dark) neu.surface else Color.White
-    val ink = if (dark) neu.accent else Color(0xFF2254E6)
+    val ink = neu.accent
     NeuCard(
         Modifier.fillMaxWidth().height(58.dp).alpha(if (enabled) 1f else .5f), radius = 30.dp, fill = fill,
         border = ink.copy(alpha = .6f), onClick = { if (enabled) onClick() },
@@ -344,6 +351,7 @@ internal fun AccountSettings(state: TazerState, model: TazerViewModel, modifier:
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Akun", style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
         when {
+            state.guest -> Text("Mode lokal · Data hanya tersimpan di perangkat ini. Masuk untuk Cloud Sync dan AI.")
             state.demo -> Text("Demo lokal · Analisis offline")
             subscription == null -> Text("Tier sedang diperiksa.")
             subscription.tier == SubscriptionTier.PRO -> Text("PRO · " + subscription.remaining + "/" + subscription.monthlyLimit + " analisis tersisa")
@@ -355,7 +363,7 @@ internal fun AccountSettings(state: TazerState, model: TazerViewModel, modifier:
         if (subscription?.tier == SubscriptionTier.BYOK) {
             ByokForm(state, model)
         }
-        OutlinedButton(onClick = model::signOut, enabled = !state.busy) { Text("Keluar") }
+        OutlinedButton(onClick = model::signOut, enabled = !state.busy) { Text(if (state.guest) "Masuk / Daftar akun" else "Keluar") }
     }
 }
 

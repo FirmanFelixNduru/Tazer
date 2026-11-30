@@ -203,7 +203,7 @@ internal fun FocusScreen(
             }
             HorizontalDivider(Modifier.padding(vertical = 4.dp))
         }
-        OutlinedButton(onClick = defer, enabled = !state.busy) { Text("Saya lagi sibuk") }
+        OutlinedButton(onClick = defer, enabled = !state.busy) { Text("Ada urusan mendadak") }
     }
     if (decision == "decision" && session.state == WorkSessionState.OVERTIME) {
         AlertDialog(
@@ -265,10 +265,10 @@ internal fun DeferFocusDialog(zone: ZoneId, busy: Boolean, model: TazerViewModel
     val validTime = day.atTime(minute / 60, minute % 60).atZone(zone).toInstant().toEpochMilli()
     AlertDialog(
         onDismissRequest = close,
-        title = { Text("Kapan bisa fokus lagi?") },
+        title = { Text("Ada urusan mendadak") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Progres yang sudah dikerjakan disimpan. Sesi berikutnya disusun di sekitar jadwal tetap.")
+                Text("Kapan bisa fokus lagi? Progres yang sudah dikerjakan disimpan, lalu sesi berikutnya disusun di sekitar jadwal tetap.")
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     PickerDateButton(day, !busy) { date = it.toString() }
                     PickerTimeButton(minute, !busy) { minute = it }

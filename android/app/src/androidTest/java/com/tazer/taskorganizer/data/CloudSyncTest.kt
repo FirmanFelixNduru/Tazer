@@ -135,7 +135,7 @@ class CloudSyncTest {
                 val remote = Remote()
                 CloudSync(db, remote::call).sync(uid)
                 assertEquals(setOf("tasks", "profile", "calendar_events"), remote.rows.keys.map { it.second.first }.toSet())
-                assertEquals(5, db.openHelper.writableDatabase.version)
+                assertEquals(6, db.openHelper.writableDatabase.version)
             }
         } finally {
             context.deleteDatabase(name)
@@ -157,7 +157,7 @@ class CloudSyncTest {
                 db.version = 3
             }
             TazerDatabase.open(context, name).useDb { db ->
-                assertEquals(5, db.openHelper.writableDatabase.version)
+                assertEquals(6, db.openHelper.writableDatabase.version)
                 val calendar = CalendarRepository(db)
                 val migrated = calendar.observeEvents(uid).first().single()
                 assertNull(migrated.endMinute)

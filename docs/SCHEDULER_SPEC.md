@@ -73,6 +73,25 @@ Untuk redistribusi, perlakukan menit sesi yang sudah dipesan sebagai tetap. Hitu
 2. `C=120`, bobot `750:250`, task pertama hanya butuh 30 → target `30:90` setelah redistribusi.
 3. Slot 70 menit dengan dua task masing-masing butuh 30 → `30 kerja + 10 jeda + 30 kerja` bila deadline mengizinkan.
 
+## Auto-Planner 4 Lapisan (v2.0.0)
+
+`DailyPlanner` (domain Kotlin murni, deterministik, < 50 ms) menyusun satu tanggal dari empat lapisan:
+
+1. **Jadwal Tetap** dari `FixedSchedule`. Tidak pernah digeser.
+2. **Acara** berjam dari `CalendarEvent`. Acara seharian tidak memesan waktu. Hari tengah acara multi-hari memesan 00:00–24:00. Acara tanpa jam selesai memesan 60 menit.
+3. **Rutinitas** dari `Routine`. Urutan penempatan: rutinitas dengan jam terkunci dulu, lalu prioritas menurun, bagian hari (Pagi 05:00–11:00, Siang 11:00–15:00, Sore 15:00–18:30, Malam 18:30–23:00), jam, judul, dan id. Rutinitas berjam terkunci memakai jam itu bila tidak bentrok dengan blok keras plus jeda; bila bentrok ia mengambil celah pertama setelahnya dan ditandai "digeser". Rutinitas otomatis mengambil celah pertama sepanjang durasinya di dalam bagian harinya, lalu di 05:00–23:00. Yang tidak muat masuk daftar **Tidak muat hari ini**.
+4. **Tugas.** Weighted scheduler yang sudah ada mengisi sisa slot. Blok Jadwal Tetap, acara, urusan mendadak, dan rutinitas pada horizon kemarin s.d. +8 hari menjadi interval tercadang yang dilebarkan sebesar jeda transisi di kedua sisi. Bila jeda 0 dan tidak ada lapisan atau Geser, hasilnya identik dengan `Scheduler.plan`. Sub-tugas yang belum dicentang menjadi pemecah seri setelah prioritas dan deadline.
+
+**Jeda transisi** (0–180 menit, preset 0/5/10/15/20/30/45/60) berlaku di antara setiap blok fleksibel dan tetangganya. Menyimpan nilai baru langsung menghitung ulang rutinitas dan sesi fokus.
+
+**Atur Ulang** menggantikan "Saya Lagi Sibuk":
+
+1. *Ada Urusan Mendadak*: blok `[sekarang, selesai)` dan `earliest = selesai` untuk rutinitas yang belum selesai, ditambah `dynamicReschedule(selesai)` di bawah untuk tugas (progres sesi aktif disimpan).
+2. *Mode Hari Ringan*: rutinitas non-kritis (prioritas < Tinggi) yang belum selesai dipindah ke daftar "besok"; rutinitas yang tidak berjalan besok ditambahkan sebagai `extra` pada tanggal besok. Tugas dengan deadline setelah akhir besok mendapat `notBefore = besok 00:00`.
+3. *Susun Ulang Otomatis*: membuang penyesuaian hari ini kecuali status selesai, menetapkan `earliest = sekarang` agar rutinitas terlewat disusun ulang, dan mengosongkan `busyUntilAt`.
+
+**Geser** pada satu kartu: rutinitas ke slot berikutnya (`routineNotBefore = akhir blok`) atau ke besok (`skipped` hari ini, `extra` besok); tugas ke slot berikutnya atau besok lewat `taskNotBefore`. Tugas dengan `notBefore` direncanakan setelah tugas bebas, berurutan menaik, dengan sesi yang sudah ditempatkan (plus jeda preset) sebagai interval tercadang.
+
 ## Smart Shift dan Dynamic Reschedule
 
 ```text
@@ -122,9 +141,9 @@ flowchart TD
     R -->|Tandai selesai| D[DONE task]
     E -->|Tandai selesai| D
     O -->|Sudah Selesai| D
-    R -->|Saya Lagi Sibuk| N
-    O -->|Saya Lagi Sibuk| N
-    E -->|Saya Lagi Sibuk| N
+    R -->|Ada urusan mendadak| N
+    O -->|Ada urusan mendadak| N
+    E -->|Ada urusan mendadak| N
     D -->|REOPENED dengan sisa baru| T[PENDING task]
 ```
 

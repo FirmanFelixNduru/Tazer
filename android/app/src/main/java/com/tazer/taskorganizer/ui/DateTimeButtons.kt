@@ -79,7 +79,7 @@ internal fun PickerDateButton(
 /** Outlined by default; [prominent] pickers (task Deadline) use the royal-blue primary fill. */
 @Composable
 private fun PickerButton(prominent: Boolean, enabled: Boolean, modifier: Modifier, onClick: () -> Unit, content: @Composable RowScope.() -> Unit) {
-    if (prominent) PrimaryButton(onClick, modifier, enabled, content)
+    if (prominent) PrimaryButton(onClick, modifier, enabled, content = content)
     else OutlinedButton(onClick = onClick, modifier = modifier, enabled = enabled, content = content)
 }
 

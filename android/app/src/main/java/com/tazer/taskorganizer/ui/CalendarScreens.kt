@@ -99,7 +99,6 @@ private data class AgendaItem(
 @Composable
 internal fun CalendarScreen(
     workspace: Workspace, state: TazerState, zone: ZoneId, model: TazerViewModel, openEvents: (String?) -> Unit,
-    openFixed: () -> Unit,
 ) {
     val today = localDate(state.now, zone)
     var selected by rememberSaveable { mutableLongStateOf(today.toEpochDay()) }
@@ -136,7 +135,7 @@ internal fun CalendarScreen(
     val openEvent: (CalendarEvent) -> Unit = { openEvents(it.id) }
     LazyColumn(
         modifier = Modifier.semantics { testTagsAsResourceId = true },
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 120.dp),
     ) {
         item {
             Row(
@@ -171,10 +170,7 @@ internal fun CalendarScreen(
         item {
             Row(Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(DayFormat.format(day), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                // The + menu replaces the old "Tambah acara" button: Tambah Acara or Jadwal Tetap.
-                ScheduleAddButton(openEvents = { openEvents(null) }, openFixed = openFixed, enabled = !state.busy)
-            }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                // Tambah Acara and Jadwal Tetap live in the floating + since v2.0.0.
                 ExportIcsButton(model)
             }
             if (agenda[day].isNullOrEmpty()) {

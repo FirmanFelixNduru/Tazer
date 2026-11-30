@@ -84,8 +84,8 @@ internal fun paletteContainer(index: Int): Pair<Color, Color> {
 internal fun CourseColorSetting(courses: List<String>, choose: (String, Int?) -> Unit) {
     var editing by rememberSaveable { mutableStateOf<String?>(null) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Warna mata kuliah", style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
-        Text("Tiap mata kuliah otomatis mendapat warna tetap di Tugas, Jadwal, Kalender, dan Statistik. Ketuk untuk menggantinya.",
+        Text("Warna kategori", style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
+        Text("Tiap kategori otomatis mendapat warna tetap di Tugas, Hari Ini, Kalender, dan Statistik. Ketuk untuk menggantinya.",
             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (courses.isEmpty()) {
             Text("Warna muncul setelah kamu menambahkan tugas.", style = MaterialTheme.typography.bodyMedium,

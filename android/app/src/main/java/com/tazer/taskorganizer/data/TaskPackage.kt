@@ -52,7 +52,7 @@ object TaskPackages {
         val encoded = encode(task)
         return buildString {
             appendLine("📚 ${task.title}")
-            appendLine("Mata kuliah: ${task.course}")
+            appendLine("Kategori: ${task.course}")
             appendLine("Deadline: ${deadlineFormat.format(Instant.ofEpochMilli(task.deadlineAt).atZone(zone))}")
             appendLine("Kesulitan ${task.difficultyScore}/5 · Estimasi ${task.estimatedMinutes} menit")
             if (task.description.isNotBlank()) appendLine().appendLine(task.description.trim())

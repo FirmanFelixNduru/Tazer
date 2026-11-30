@@ -10,15 +10,16 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 @Database(
     entities = [
         UserProfile::class, Task::class, FixedSchedule::class, WorkSession::class, CalendarEvent::class,
-        Subtask::class, SyncEntry::class, SyncCursor::class, SyncDevice::class,
+        Subtask::class, SyncEntry::class, SyncCursor::class, SyncDevice::class, Routine::class,
     ],
-    version = 5,
+    version = 6,
     exportSchema = true,
 )
 abstract class TazerDatabase : RoomDatabase() {
     internal abstract fun tazerDao(): TazerDao
     internal abstract fun calendarDao(): CalendarDao
     internal abstract fun subtaskDao(): SubtaskDao
+    internal abstract fun routineDao(): RoutineDao
 
     companion object {
         private val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -87,6 +88,22 @@ abstract class TazerDatabase : RoomDatabase() {
             }
         }
 
+        /** v2.0.0: adds the local Routine table (layer 3). Existing rows are untouched. */
+        internal val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS `Routine` (
+                        `id` TEXT NOT NULL, `ownerUid` TEXT NOT NULL, `title` TEXT NOT NULL, `category` TEXT NOT NULL,
+                        `durationMinutes` INTEGER NOT NULL, `daysMask` INTEGER NOT NULL, `dayPart` TEXT NOT NULL,
+                        `fixedStartMinute` INTEGER, `priority` INTEGER NOT NULL, `active` INTEGER NOT NULL,
+                        `createdAt` INTEGER NOT NULL, PRIMARY KEY(`id`),
+                        FOREIGN KEY(`ownerUid`) REFERENCES `UserProfile`(`ownerUid`) ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                """.trimIndent())
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_Routine_ownerUid` ON `Routine` (`ownerUid`)")
+            }
+        }
+
         @Volatile
         private var instance: TazerDatabase? = null
 
@@ -97,7 +114,7 @@ abstract class TazerDatabase : RoomDatabase() {
 
         internal fun open(context: Context, name: String): TazerDatabase =
             Room.databaseBuilder(context.applicationContext, TazerDatabase::class.java, name)
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
                 .addCallback(object : Callback() {
                     override fun onCreate(db: SupportSQLiteDatabase) = SyncJournal.install(db, seed = false)
                 })

@@ -1,5 +1,6 @@
 package com.tazer.taskorganizer.ui
 
+import androidx.compose.material3.FilterChip
 import com.tazer.taskorganizer.domain.TaskFacts
 import androidx.compose.foundation.BorderStroke
 import android.content.ActivityNotFoundException
@@ -141,7 +142,7 @@ internal fun TasksScreen(
     NeuSegmented(listOf("Belum Selesai", "Selesai"), if (archived) 1 else 0, { onTab(it == 1) },
         Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp))
     LazyColumn(
-        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 96.dp),
+        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 120.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         if (tabTasks.isNotEmpty()) item(key = "filters") { TaskFilterBar(query, courses, countFor, setQuery) }
@@ -257,7 +258,10 @@ private fun TaskTag(label: String, overdue: Boolean) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun TaskEditor(task: Task?, zone: ZoneId, tier: SubscriptionTier?, busy: Boolean, model: TazerViewModel, close: () -> Unit) {
+internal fun TaskEditor(
+    task: Task?, zone: ZoneId, tier: SubscriptionTier?, busy: Boolean, model: TazerViewModel,
+    categories: List<String> = emptyList(), close: () -> Unit,
+) {
     val base = remember(task?.id, zone) {
         (task?.deadlineAt?.let(Instant::ofEpochMilli) ?: Instant.now().plusSeconds(86_400)).atZone(zone)
     }
@@ -342,7 +346,7 @@ internal fun TaskEditor(task: Task?, zone: ZoneId, tier: SubscriptionTier?, busy
                     if (found.deadline == null && found.warnings.none { "deadline" in it.lowercase(Locale.ROOT) }) {
                         add("Deadline tidak terlihat pada gambar. Atur tanggal dan jam secara manual.")
                     }
-                    if (found.course.isBlank()) add("Mata kuliah tidak terlihat. Isi secara manual.")
+                    if (found.course.isBlank()) add("Kategori tidak terlihat. Isi secara manual.")
                 })
             } catch (failure: CancellationException) {
                 throw failure
@@ -369,7 +373,12 @@ internal fun TaskEditor(task: Task?, zone: ZoneId, tier: SubscriptionTier?, busy
             ImportPackageButton(editable, model)
         }
         OutlinedTextField(title, { title = it }, label = { Text("Judul") }, singleLine = true, enabled = editable, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(course, { course = it }, label = { Text("Mata kuliah") }, singleLine = true, enabled = editable, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(course, { course = it }, label = { Text("Kategori") }, singleLine = true, enabled = editable, modifier = Modifier.fillMaxWidth())
+        if (categories.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            categories.take(10).forEach { option ->
+                FilterChip(course == option, { course = option }, label = { Text(option) }, enabled = editable, colors = accentChipColors())
+            }
+        }
         OutlinedTextField(description, { description = it }, label = { Text("Deskripsi") }, minLines = 3, enabled = editable, modifier = Modifier.fillMaxWidth())
         Text("Deadline", style = MaterialTheme.typography.titleSmall)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

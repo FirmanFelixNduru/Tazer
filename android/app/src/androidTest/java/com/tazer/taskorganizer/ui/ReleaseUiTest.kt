@@ -70,11 +70,26 @@ class ReleaseUiTest {
     private var activity: Activity? = null
 
     private fun launch() {
+        // Start from the 1.9.1 look and the demo login: blue accent, no saved local workspace.
+        ThemePreference(context).saveAccent(TazerAccent.BLUE)
+        com.tazer.taskorganizer.data.PlannerPreferences(context).saveLocalMode(false)
         activity = instrumentation.startActivitySync(Intent(context, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
-        waitFor("Demo workspace did not open") {
-            findText("Belum Selesai") != null || (clickText("Masuk sebagai demo") && false)
+        openWorkspace("Masuk sebagai demo")
+    }
+
+    /** Signs in through [login] when needed, then opens the Tugas tab (Hari Ini is the home tab since 2.0.0). */
+    private fun openWorkspace(login: String) {
+        waitFor("Workspace did not open") {
+            findText("Belum Selesai") != null || navigationSelected("Hari Ini") || (clickText(login) && false)
         }
+        waitFor("Tugas tab unavailable") { findText("Belum Selesai") != null || (openTab("Tugas") && false) }
+    }
+
+    /** Taps a bottom-bar tab; layer tags on Hari Ini can share the label, so the lowest node wins. */
+    private fun openTab(label: String): Boolean {
+        if (Build.VERSION.SDK_INT >= 34) automation.clearCache()
+        return nodes { it.text?.toString() == label }.maxByOrNull { bounds(it).top }?.let(::tapNode) == true
     }
 
     private fun finish() {
@@ -87,7 +102,7 @@ class ReleaseUiTest {
         try {
             launch()
             waitFor("Settings unavailable") { findText("Tema") != null || (clickText("Pengaturan") && false) }
-            waitFor("Installed version missing") { findText("Versi terpasang ${BuildConfig.VERSION_NAME}") != null }
+            waitFor("Installed version missing") { findText("Versi terpasang ${BuildConfig.VERSION_NAME}") != null || gentleScroll() }
             waitFor("Update check could not be tapped") { clickVisible("Cek Update") }
             waitFor("Update check did not return a result") {
                 if (Build.VERSION.SDK_INT >= 34) automation.clearCache()
@@ -276,7 +291,7 @@ class ReleaseUiTest {
             assertEquals(25, focus.focusSettings().preset.workMinutes)
             assertEquals(5, focus.focusSettings().preset.breakMinutes)
             assertTrue(focus.focusSettings().dndEnabled)
-            waitFor("Schedule navigation unavailable") { clickText("Jadwal") }
+            waitFor("Schedule navigation unavailable") { openTab("Hari Ini") }
             waitFor("Schedule did not show the selected rhythm") {
                 if (Build.VERSION.SDK_INT >= 34) automation.clearCache()
                 findText("Pomodoro · 25 mnt fokus · 5 mnt jeda") != null
@@ -343,7 +358,7 @@ class ReleaseUiTest {
             assertTrue(calendar.saveEvent(UID, null, spanTitle, monday.plusDays(1).toEpochDay(), monday.plusDays(3).toEpochDay(), null, ""))
             fixtureIds = calendar.observeEvents(UID).first().filter { it.title == singleTitle || it.title == spanTitle }.map { it.id }
             assertEquals(2, fixtureIds.size)
-            waitFor("Calendar unavailable") { clickText("Kalender") }
+            waitFor("Calendar unavailable") { openTab("Kalender") }
             waitFor("Single and spanning event pills missing") {
                 taggedWithText("calendar-event-pill", singleTitle) != null && taggedWithText("calendar-event-span", spanTitle) != null
             }
@@ -364,11 +379,13 @@ class ReleaseUiTest {
     fun kalenderPlusReplacesTambahAcaraAndJadwalStaysClean() {
         try {
             launch()
-            waitFor("Schedule unavailable") { clickText("Jadwal") }
-            waitFor("Jadwal did not open") { findText("Hari Ini") != null && navigationSelected("Jadwal") }
-            assertEquals("The + button moved off Jadwal", null, find { it.contentDescription?.toString() == "Tambah ke jadwal" })
-            assertEquals("Focus settings must not repeat on Jadwal", null, findText("Pengaturan fokus"))
-            waitFor("Calendar unavailable") { clickText("Kalender") }
+            waitFor("Hari Ini unavailable") { openTab("Hari Ini") && navigationSelected("Hari Ini") }
+            assertEquals("Focus settings must not repeat on Hari Ini", null, findText("Pengaturan fokus"))
+            waitFor("Hari Ini + button unavailable") { clickText("Tambah ke jadwal") }
+            waitFor("Hari Ini + menu missing") { findText("Jadwal Rutinitas") != null && findText("Acara") != null }
+            waitFor("Routine page did not open") { clickText("Jadwal Rutinitas") && findText("Tambah rutinitas") != null }
+            waitFor("Back unavailable") { clickText("Kembali") }
+            waitFor("Calendar unavailable") { openTab("Kalender") }
             waitFor("Kalender + button missing") { find { it.contentDescription?.toString() == "Tambah ke jadwal" } != null }
             assertEquals("The + menu replaces the old Tambah acara button", null, findText("Tambah acara"))
             assertEquals("Calendar no longer imports weekly schedules", null, findText("Impor .ics"))
@@ -431,9 +448,9 @@ class ReleaseUiTest {
                 preference.save(mode)
                 launch()
                 val bar = bottomBar()
-                val tabs = nodes { it.text?.toString() in setOf("Jadwal", "Tugas", "Kalender", "Statistik", "Pengaturan") && bounds(it).top >= bar.top }
+                val tabs = nodes { it.text?.toString() in setOf("Hari Ini", "Tugas", "Kalender", "Statistik", "Pengaturan") && bounds(it).top >= bar.top }
                     .sortedBy { bounds(it).left }.map { it.text.toString() }
-                assertEquals("Bottom bar keeps four tabs", listOf("Jadwal", "Tugas", "Kalender", "Statistik"), tabs)
+                assertEquals("Bottom bar keeps four tabs", listOf("Hari Ini", "Tugas", "Kalender", "Statistik"), tabs)
                 val gear = requireNotNull(find { it.contentDescription?.toString() == "Pengaturan" })
                 val minimum = 48 * context.resources.displayMetrics.density - 1
                 assertTrue("Gear target is 48 dp", bounds(gear).width() >= minimum && bounds(gear).height() >= minimum)
@@ -472,13 +489,13 @@ class ReleaseUiTest {
             launch()
             val today = LocalDate.now(ZoneId.systemDefault()).toEpochDay()
             assertTrue(calendar.saveEvent(UID, null, title, today, today, 9 * 60, "", 10 * 60, 2))
-            waitFor("Calendar unavailable") { clickText("Kalender") }
+            waitFor("Calendar unavailable") { openTab("Kalender") }
             waitFor("Kalender + button unavailable") { clickText("Tambah ke jadwal") }
             waitFor("Events option unavailable") { clickText("Tambah Acara") }
             // Editing a saved event puts its form and its saved card on the same list.
             waitFor("Event edit action missing", 30_000L) { clickVisible("Edit $title") }
             // The form and the saved card for the same event share one page; their list keys must differ.
-            waitFor("Events page did not open for $title") { findText("Simpan Acara") != null || gentleScroll(upward = true) }
+            waitFor("Events page did not open for $title") { findText("Simpan Acara") != null || gentleScroll() || gentleScroll(upward = true) }
             waitFor("Saved card missing for $title") { findText("Hapus $title") != null || gentleScroll() }
             assertEquals("Edited page still on screen", true, findText("Acara") != null)
         } finally {
@@ -493,7 +510,7 @@ class ReleaseUiTest {
         val title = "Acara " + UUID.randomUUID().toString().take(6)
         try {
             launch()
-            waitFor("Calendar unavailable") { clickText("Kalender") }
+            waitFor("Calendar unavailable") { openTab("Kalender") }
             waitFor("Kalender + button unavailable") { clickText("Tambah ke jadwal") }
             waitFor("Events option unavailable") { clickText("Tambah Acara") }
             setText("Judul acara", title)
@@ -517,7 +534,7 @@ class ReleaseUiTest {
             openFixedPage()
             waitFor("Dropdown unavailable") { clickText("Tambah Jadwal Tetap") }
             waitFor("Manual option unavailable") { clickText("Input Manual") }
-            setText("Nama jadwal / mata kuliah", title)
+            setText("Nama jadwal (kuliah, kerja, dll.)", title)
             waitFor("Wednesday chip unavailable") { clickVisible("Rabu") }
             waitFor("Save unavailable") { clickVisible("Simpan Jadwal") }
             waitFor("Two weekly blocks were not saved") { runBlocking { dao.findFixedSchedules(UID).count { it.label == title } == 2 } }
@@ -620,9 +637,9 @@ class ReleaseUiTest {
         try {
             activity = instrumentation.startActivitySync(Intent(context, MainActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
-            waitFor("Mock PRO workspace did not open") { findText("Belum Selesai") != null || (clickText("PRO") && false) }
+            openWorkspace("PRO")
             dao.findFixedSchedules(MOCK_PRO).forEach { dao.deleteFixedSchedule(MOCK_PRO, it.id) }
-            waitFor("Calendar unavailable") { clickText("Kalender") }
+            waitFor("Calendar unavailable") { openTab("Kalender") }
             waitFor("Kalender + button unavailable") { clickText("Tambah ke jadwal") }
             waitFor("Fixed option unavailable") { clickText("Jadwal Tetap") }
             monitor = instrumentation.addMonitor(IntentFilter(MediaStore.ACTION_PICK_IMAGES).apply { addDataType("image/*") },
@@ -644,7 +661,7 @@ class ReleaseUiTest {
 
     private fun openFixedPage() {
         launch()
-        waitFor("Calendar unavailable") { clickText("Kalender") }
+        waitFor("Calendar unavailable") { openTab("Kalender") }
         waitFor("Kalender + button unavailable") { clickText("Tambah ke jadwal") }
         waitFor("Fixed option unavailable") { clickText("Jadwal Tetap") }
         waitFor("Fixed page did not open") { findText("Tambah Jadwal Tetap") != null }
@@ -654,7 +671,7 @@ class ReleaseUiTest {
     fun scheduleSwipeOnlySelectsDatesOnTheStrip() {
         try {
             launch()
-            waitFor("Schedule unavailable") { clickText("Jadwal") }
+            waitFor("Schedule unavailable") { openTab("Hari Ini") }
             waitFor("Date strip and timeline did not load") {
                 scheduleDates().size >= 3 && findText("Jam") != null && centeredScheduleDate() != null
             }
@@ -694,7 +711,7 @@ class ReleaseUiTest {
             val profile = requireNotNull(TaskRepository(TazerDatabase.getInstance(context)).observeProfile(UID).first())
             val date = LocalDate.now(ZoneId.of(profile.zoneId))
             val month = DateTimeFormatter.ofPattern("MMMM yyyy", Indonesian).format(date)
-            waitFor("Calendar unavailable") { clickText("Kalender") }
+            waitFor("Calendar unavailable") { openTab("Kalender") }
             waitFor("Calendar header did not load") { findText(month) != null && findText("Hari Ini") != null }
             val monthButton = bounds(requireNotNull(actionFor(month)))
             val todayButton = bounds(requireNotNull(actionFor("Hari Ini")))
@@ -788,7 +805,7 @@ class ReleaseUiTest {
         try {
             activity = instrumentation.startActivitySync(Intent(context, MainActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
-            waitFor("Mock PRO workspace did not open") { findText("Belum Selesai") != null || (clickText("PRO") && false) }
+            openWorkspace("PRO")
             monitor = instrumentation.addMonitor(
                 filter, Instrumentation.ActivityResult(Activity.RESULT_OK, Intent().setData(picked)), true,
             )
@@ -914,7 +931,7 @@ class ReleaseUiTest {
             waitFor("Evening review did not open Statistics") { navigationSelected("Statistik") }
             SystemClock.sleep(500)
             morning.contentIntent.send()
-            waitFor("Morning briefing did not open today's schedule") { navigationSelected("Jadwal") }
+            waitFor("Morning briefing did not open today's schedule") { navigationSelected("Hari Ini") }
 
             preferences.save(BriefingSettings())
             manager.cancel(4100)
@@ -954,7 +971,7 @@ class ReleaseUiTest {
             waitFor("Filter button missing") { clickText("Filter") }
             waitFor("Filter panel missing") { findText("Filter tugas") != null }
             waitFor("Live count missing") { findText("Tampilkan 2 Tugas") != null }
-            waitFor("Course chip missing") { clickVisible("Mata kuliah Sastra $tag") }
+            waitFor("Course chip missing") { clickVisible("Kategori Sastra $tag") }
             waitFor("Live count did not follow the course") { findText("Tampilkan 1 Tugas") != null }
             waitFor("Apply unavailable") { clickText("Tampilkan 1 Tugas") }
             waitFor("Filter panel did not close") { findText("Filter tugas") == null }
@@ -1108,7 +1125,7 @@ class ReleaseUiTest {
             waitFor("Share action missing") { clickVisible("Bagikan tugas Paket $tag") }
             waitFor("Share sheet was not requested") { shared != null }
             val text = requireNotNull(shared)
-            assertTrue(text.contains("Mata kuliah: Kelompok $tag") && text.contains("3. Latihan presentasi"))
+            assertTrue(text.contains("Kategori: Kelompok $tag") && text.contains("3. Latihan presentasi"))
             assertFalse(text.contains(UID))
             tasks.deleteTask(UID, requireNotNull(sourceId))
             sourceId = null

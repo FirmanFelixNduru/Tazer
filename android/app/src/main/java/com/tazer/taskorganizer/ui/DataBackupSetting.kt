@@ -149,8 +149,9 @@ internal fun DataBackupSetting(busy: Boolean, model: TazerViewModel) {
                     Text("${counts.fixedSchedules} jadwal tetap baru")
                     Text("${counts.events} acara kalender baru")
                     Text("${counts.sessions} riwayat sesi fokus baru")
+                    if (counts.routines > 0) Text("${counts.routines} rutinitas baru")
                     if (counts.duplicates > 0) Text("${counts.duplicates} item sudah ada dan dilewati")
-                    if (ready.data.courseColors.isNotEmpty()) Text("${ready.data.courseColors.size} pilihan warna mata kuliah")
+                    if (ready.data.courseColors.isNotEmpty()) Text("${ready.data.courseColors.size} pilihan warna kategori")
                     if (ready.profileChanges) {
                         val profile = requireNotNull(ready.data.profile)
                         Text("Jam aktif dan zona waktu diganti ke ${formatMinute(profile.activeStartMinute)}–" +

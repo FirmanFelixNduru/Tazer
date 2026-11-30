@@ -88,6 +88,12 @@ Tempel awalan itu sebelum instruksi peran. Lead memakai model yang ditetapkan pa
 2. Build debug memakai `applicationIdSuffix ".debug"` (`com.tazer.taskorganizer.debug`, label Tazer Debug, skema `tazer-debug://`, FileProvider `${applicationId}.scan`). Tes instrumented berjalan di HP fisik owner, lalu paket `.debug` dan `.debug.test` dihapus. Tes JVM mencakup multi-filter dan sort.
 3. Build APK signed 1.9.1 kode 16, lalu jalankan lint, `apksigner verify`, dan secret scan. Uji upgrade in-place 1.9.0 → 1.9.1 di HP owner hanya dengan `install -r`, ambil screenshot Light dan Dark, lalu publikasikan rilis.
 
+## Gate rilis 2.0.0
+
+1. Terapkan Daily Life Planner: Auto-Planner 4 lapisan, jeda transisi, rutinitas (Room v6 lokal), Atur Ulang tiga mode dan Geser, Kategori universal dengan profil cepat, FAB `+` per tab di atas bottom bar, aksen enam warna, Mode Lokal tanpa akun, serta Notifikasi & Pengingat dengan enam channel bunyi ([kontrak](DATA_AND_API_CONTRACT.md#preferensi-lokal-v200), [scheduler](SCHEDULER_SPEC.md#auto-planner-4-lapisan-v200), [UI](UI_NEUMORPHIC_SPEC.md#aksen-tema-v200)). Backend dan `tazer-db` tidak berubah.
+2. JVM menguji planner 4 lapisan (konflik, prioritas, jeda, jam terkunci vs otomatis, tiga mode Atur Ulang, Geser, < 50 ms), backup rutinitas, kontras enam aksen, interval pengingat, dan pemetaan channel. Instrumented di HP `f27c063e` menguji migrasi v5→v6, repository rutinitas, task layer di sekitar rutinitas, channel bunyi, dan regresi UI; paket `.debug` dan `.debug.test` dihapus setelahnya.
+3. Build APK signed 2.0.0 kode 17 dengan keystore yang sama, `apksigner verify`, lint debug/release 0 error, dan secret scan riwayat Git serta APK. Uji upgrade in-place 1.9.1 → 2.0.0 hanya dengan `install -r`, ambil screenshot komposit (Light, Dark, Oranye, Hijau, FAB, Edit Jeda, Edit Rutinitas, Atur Ulang, Notifikasi), lalu publikasikan rilis.
+
 ## Template handoff
 
 1. **Wave [N] — Langkah [X] dari [Y] (~[Z] menit).** [Aksi atau hasil inti, model dan effort aktual.]

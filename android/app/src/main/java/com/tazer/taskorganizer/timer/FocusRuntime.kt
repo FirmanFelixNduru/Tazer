@@ -15,6 +15,8 @@ import android.util.Log
 import androidx.core.content.ContextCompat
 import androidx.core.content.edit
 import com.tazer.taskorganizer.data.FocusChange
+import com.tazer.taskorganizer.data.PlannerLayerSource
+import com.tazer.taskorganizer.data.PlannerPreferences
 import com.tazer.taskorganizer.data.TaskRepository
 import com.tazer.taskorganizer.data.TazerDatabase
 import com.tazer.taskorganizer.data.WorkSession
@@ -37,7 +39,11 @@ internal data class FocusSettings(val preset: FocusPreset = FocusPreset.DEFAULT,
 
 class FocusRuntime private constructor(private val context: Context) {
     private val preferences = context.getSharedPreferences("tazer_focus_runtime", Context.MODE_PRIVATE)
-    val taskRepository = TaskRepository(TazerDatabase.getInstance(context)) { settingsFor(it).preset }
+    val plannerPreferences = PlannerPreferences(context)
+    val taskRepository = TazerDatabase.getInstance(context).let { database ->
+        val source = PlannerLayerSource(database, plannerPreferences)
+        TaskRepository(database, source::layers) { settingsFor(it).preset }
+    }
     private val lock = Mutex()
     private val scope = CoroutineScope(Dispatchers.IO)
     private val bootId by lazy {
@@ -64,6 +70,17 @@ class FocusRuntime private constructor(private val context: Context) {
             )
         }
         FocusWidget.refresh(context)
+    }
+
+    /** Re-arms the repeating reminders after the plan, routines or reminder settings change. */
+    fun rescheduleReminders() {
+        scope.launch {
+            try {
+                ReminderAlarms.reschedule(context)
+            } catch (e: RuntimeException) {
+                Log.w("TazerReminders", "Could not re-arm reminders", e)
+            }
+        }
     }
 
     fun now(): FocusMoment = FocusMoment(System.currentTimeMillis(), SystemClock.elapsedRealtime(), bootId)

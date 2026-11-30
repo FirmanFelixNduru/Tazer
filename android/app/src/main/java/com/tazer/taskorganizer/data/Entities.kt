@@ -143,3 +143,33 @@ data class CalendarEvent(
     /** Palette slot of the calendar marker; null uses the default event colour. */
     val colorIndex: Int? = null,
 )
+
+/**
+ * Layer 3 of the Hari Ini planner (Room v6). Local to the device in 2.0.0: it rides along in JSON backups but is not
+ * part of Cloud Sync, so the shared `tazer-db` contract stays unchanged.
+ */
+@Entity(
+    foreignKeys = [ForeignKey(
+        entity = UserProfile::class,
+        parentColumns = ["ownerUid"],
+        childColumns = ["ownerUid"],
+        onDelete = ForeignKey.CASCADE,
+    )],
+    indices = [Index(value = ["ownerUid"])],
+)
+data class Routine(
+    @PrimaryKey val id: String,
+    val ownerUid: String,
+    val title: String,
+    val category: String,
+    val durationMinutes: Int,
+    /** Bit (ISO dayOfWeek - 1) set for each repeating day. */
+    val daysMask: Int,
+    /** [com.tazer.taskorganizer.domain.DayPart] name used when [fixedStartMinute] is null. */
+    val dayPart: String,
+    val fixedStartMinute: Int?,
+    /** 1 Rendah, 2 Sedang, 3 Tinggi. */
+    val priority: Int,
+    val active: Boolean,
+    val createdAt: Long,
+)

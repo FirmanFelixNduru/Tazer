@@ -18,6 +18,16 @@ import com.tazer.taskorganizer.domain.ExportEvent
 import com.tazer.taskorganizer.domain.ExportSession
 import com.tazer.taskorganizer.domain.IcsWriter
 import com.tazer.taskorganizer.data.CalendarEvent
+import com.tazer.taskorganizer.data.PlannerPreferences
+import com.tazer.taskorganizer.data.PlannerSnapshot
+import com.tazer.taskorganizer.data.Routine
+import com.tazer.taskorganizer.data.RoutineDraft
+import com.tazer.taskorganizer.data.RoutineRepository
+import com.tazer.taskorganizer.data.UserKind
+import com.tazer.taskorganizer.data.toSpec
+import com.tazer.taskorganizer.domain.DayAdjustments
+import com.tazer.taskorganizer.domain.MinuteBlock
+import com.tazer.taskorganizer.domain.ReminderSettings
 import com.tazer.taskorganizer.data.CalendarRepository
 import com.tazer.taskorganizer.data.CloudSync
 import com.tazer.taskorganizer.data.FixedSchedule
@@ -80,6 +90,7 @@ data class Workspace(
     val sessions: List<WorkSession>,
     val events: List<CalendarEvent>,
     val subtasks: List<Subtask> = emptyList(),
+    val routines: List<Routine> = emptyList(),
 )
 
 data class TazerState(
@@ -100,6 +111,11 @@ data class TazerState(
     val courseColors: Map<String, Int> = emptyMap(),
     /** A shared task package waiting for the user to review, from a link or pasted code. */
     val pendingPackage: TaskPackage? = null,
+    /** Lanjut Tanpa Akun: a device-only workspace without Supabase, AI scan or Cloud Sync. */
+    val guest: Boolean = false,
+    /** Transition buffer, quick profile, categories and Atur Ulang adjustments of the owner. */
+    val planner: PlannerSnapshot = PlannerSnapshot(),
+    val reminders: ReminderSettings = ReminderSettings(),
 )
 
 data class FocusTarget(val id: String, val requestExtension: Boolean = false)
@@ -142,6 +158,8 @@ class TazerViewModel internal constructor(
     private val network: Flow<Boolean> = flowOf(true),
     private val colors: CourseColorStore? = null,
     private val backups: BackupRepository? = null,
+    private val routineRepository: RoutineRepository? = null,
+    private val planner: PlannerPreferences? = null,
 ) : ViewModel() {
     private val _state = MutableStateFlow(TazerState())
     val state = _state.asStateFlow()
@@ -162,17 +180,26 @@ class TazerViewModel internal constructor(
         endMinute: Int? = null, colorIndex: Int? = null, onSaved: () -> Unit,
     ) = runAction {
         val uid = _state.value.uid ?: return@runAction
-        if (calendar.saveEvent(uid, id, title, from, through, minute, description, endMinute, colorIndex)) onSaved()
-        else showMessage("Acara sudah berubah. Buka ulang kalender.")
+        if (calendar.saveEvent(uid, id, title, from, through, minute, description, endMinute, colorIndex)) {
+            onSaved()
+            rebuild(uid)
+        } else showMessage("Acara sudah berubah. Buka ulang kalender.")
     }
 
     fun deleteEvent(id: String, onDeleted: () -> Unit) = runAction {
         val uid = _state.value.uid ?: return@runAction
         if (!calendar.deleteEvent(uid, id)) showMessage("Acara sudah dihapus.")
         onDeleted()
+        rebuild(uid)
     }
 
     fun openDemo() = runAction { enter(DEMO_UID, null, true) }
+
+    /** Lanjut Tanpa Akun (Mode Lokal): everything stays on the device and no Supabase quota is used. */
+    fun openLocal() = runAction {
+        planner?.saveLocalMode(true)
+        enter(LOCAL_UID, null, demo = true, guest = true)
+    }
     fun signIn(email: String, password: String) = runAction { enter(integration.signIn(email, password)) }
     fun signInMock(tier: SubscriptionTier) = runAction { enter(integration.signInMock(tier)) }
     fun signUp(email: String, password: String) = runAction {
@@ -225,6 +252,10 @@ class TazerViewModel internal constructor(
         restored = true
         runAction {
             val account = integration.restoreAccount()
+            if (account == null && planner?.localMode() == true) {
+                enter(LOCAL_UID, null, demo = true, guest = true)
+                return@runAction
+            }
             if (account == null) {
                 if (_state.value.uid == null) focus.widgetOwnerUid()?.let { focus.deactivate(it) }
                 return@runAction
@@ -253,6 +284,7 @@ class TazerViewModel internal constructor(
             try {
                 integration.signOut()
             } finally {
+                planner?.saveLocalMode(false)
                 pendingFocusLink = null
                 _state.value = TazerState()
             }
@@ -265,6 +297,7 @@ class TazerViewModel internal constructor(
         when {
             uid != null -> viewModelScope.launch { consumeFocusLink(uid) }
             demoAvailable && link.uid == DEMO_UID -> openDemo()
+            link.uid == LOCAL_UID && planner?.localMode() == true -> restoreSession()
             else -> restoreSession()
         }
     }
@@ -702,19 +735,24 @@ class TazerViewModel internal constructor(
         rebuild(uid)
     }
 
-    private suspend fun enter(account: Account) = enter(account.uid.value, account.subscription, false)
+    private suspend fun enter(account: Account) {
+        planner?.saveLocalMode(false)
+        enter(account.uid.value, account.subscription, false)
+    }
 
-    private suspend fun enter(uid: String, subscription: Subscription?, demo: Boolean) {
+    private suspend fun enter(uid: String, subscription: Subscription?, demo: Boolean, guest: Boolean = false) {
         ownerJob?.cancel()
         syncJob?.cancel()
         online = false
         if (repository.observeProfile(uid).first() == null) {
             val zone = ZoneId.systemDefault().id.takeIf { it in ZoneId.getAvailableZoneIds() } ?: "Asia/Jakarta"
             repository.createDefaultProfile(uid, zone)
-            if (demo) ensureDemoTasks(uid)
+            if (demo && !guest) ensureDemoTasks(uid)
         }
         val cloudEnabled = cloud != null && CloudSync.uuid(uid)
-        _state.update { it.copy(uid = uid, demo = demo, subscription = subscription, data = null, risks = emptyList(),
+        _state.update { it.copy(uid = uid, demo = demo, guest = guest, subscription = subscription, data = null, risks = emptyList(),
+            planner = planner?.snapshot(uid, LocalDate.now().toEpochDay()) ?: PlannerSnapshot(),
+            reminders = planner?.reminders() ?: ReminderSettings(),
             recovery = false, cloudSyncing = false, cloudStatus = if (cloudEnabled) "Menunggu koneksi." else null,
             courseColors = colors?.read(uid).orEmpty()) }
         focus.activate(uid)
@@ -722,13 +760,14 @@ class TazerViewModel internal constructor(
         ownerJob = viewModelScope.launch {
             launch {
                 combine(
-                    combine(repository.observeProfile(uid), subtaskRepository?.observe(uid) ?: flowOf(emptyList())) { profile, subtasks ->
-                        profile to subtasks
-                    },
+                    combine(
+                        repository.observeProfile(uid), subtaskRepository?.observe(uid) ?: flowOf(emptyList()),
+                        routineRepository?.observe(uid) ?: flowOf(emptyList()),
+                    ) { profile, subtasks, routines -> Triple(profile, subtasks, routines) },
                     repository.observeTasks(uid),
                     repository.observeFixedSchedules(uid), repository.observeWorkSessions(uid), calendar.observeEvents(uid),
-                ) { (profile, subtasks), tasks, fixed, sessions, events ->
-                    profile?.let { Workspace(it, tasks, fixed, sessions, events, subtasks) }
+                ) { (profile, subtasks, routines), tasks, fixed, sessions, events ->
+                    profile?.let { Workspace(it, tasks, fixed, sessions, events, subtasks, routines) }
                 }.collect { snapshot ->
                     _state.update { if (it.uid == uid) it.copy(data = snapshot) else it }
                 }
@@ -775,8 +814,9 @@ class TazerViewModel internal constructor(
         val now = System.currentTimeMillis()
         try {
             val plan = repository.rebuildPlan(uid, now)
-            _state.update { if (it.uid == uid) it.copy(risks = plan.risks, now = now) else it }
+            _state.update { if (it.uid == uid) it.copy(risks = plan.risks, now = now, planner = plannerSnapshot(uid)) else it }
             focus.sync(uid)
+            focus.rescheduleReminders()
         } catch (failure: CancellationException) {
             throw failure
         } catch (_: Exception) {
@@ -818,8 +858,167 @@ class TazerViewModel internal constructor(
         }
     }
 
+    private fun plannerSnapshot(uid: String): PlannerSnapshot {
+        val store = planner ?: return PlannerSnapshot()
+        return store.snapshot(uid, LocalDate.now(currentZone()).toEpochDay())
+    }
+
+    private fun currentZone(): ZoneId =
+        _state.value.data?.profile?.zoneId?.let { runCatching { ZoneId.of(it) }.getOrNull() } ?: ZoneId.systemDefault()
+
+    // ---- v2.0.0 · Hari Ini planner -------------------------------------------------------------------------
+
+    fun saveRoutine(id: String?, draft: RoutineDraft, onSaved: () -> Unit) = change(onSaved) { uid ->
+        requireNotNull(routineRepository).save(uid, id, draft, System.currentTimeMillis())
+        true
+    }
+
+    fun deleteRoutine(id: String, onDeleted: () -> Unit = {}) = change(onDeleted) { uid ->
+        requireNotNull(routineRepository).delete(uid, id)
+    }
+
+    fun setRoutineActive(id: String, active: Boolean) = change { uid ->
+        requireNotNull(routineRepository).setActive(uid, id, active)
+    }
+
+    /** Saves the transition buffer and re-slots flexible blocks right away. */
+    fun saveBuffer(minutes: Int, onSaved: () -> Unit = {}) = change(onSaved) { uid ->
+        requireNotNull(planner).saveBuffer(uid, minutes).also { publishPlanner(uid) }
+    }
+
+    fun saveKind(kind: UserKind) {
+        val uid = _state.value.uid ?: return
+        planner?.saveKind(uid, kind)
+        publishPlanner(uid)
+    }
+
+    fun saveCategories(categories: List<String>) {
+        val uid = _state.value.uid ?: return
+        planner?.saveCategories(uid, categories)
+        publishPlanner(uid)
+    }
+
+    /** Renames a category on tasks, routines, the custom list and its colour choice. */
+    fun renameCategory(from: String, to: String) = change { uid ->
+        val target = to.trim()
+        requireNotNull(routineRepository).renameCategory(uid, from, target)
+        planner?.let { store -> store.saveCategories(uid, store.categories(uid).map { if (it == from) target else it }) }
+        colors?.let { store ->
+            store.read(uid)[com.tazer.taskorganizer.domain.CourseColors.key(from)]?.let { index ->
+                store.choose(uid, target, index)
+                val next = store.choose(uid, from, null)
+                _state.update { state -> if (state.uid == uid) state.copy(courseColors = next) else state }
+            }
+        }
+        publishPlanner(uid)
+        true
+    }
+
+    private fun publishPlanner(uid: String) {
+        _state.update { if (it.uid == uid) it.copy(planner = plannerSnapshot(uid)) else it }
+    }
+
+    private fun updateDay(epochDay: Long, rebuildPlan: Boolean = true, change: (DayAdjustments) -> DayAdjustments) {
+        val uid = _state.value.uid ?: return
+        val store = planner ?: return
+        store.saveDay(uid, epochDay, change(store.day(uid, epochDay)))
+        publishPlanner(uid)
+        if (rebuildPlan) viewModelScope.launch { rebuild(uid) }
+    }
+
+    private fun nowMinute(zone: ZoneId): Pair<Long, Int> {
+        val now = Instant.ofEpochMilli(System.currentTimeMillis()).atZone(zone)
+        return now.toLocalDate().toEpochDay() to now.hour * 60 + now.minute
+    }
+
+    /**
+     * Atur Ulang → Ada Urusan Mendadak: a temporary block from now until [endAt]. Routines and focus work move
+     * after it; fixed blocks never move. Progress of a running focus session is kept as with any interruption.
+     */
+    fun rescheduleUrgent(endAt: Long, onSaved: () -> Unit) {
+        val zone = currentZone()
+        val (today, minute) = nowMinute(zone)
+        val end = Instant.ofEpochMilli(endAt).atZone(zone)
+        val endMinute = if (end.toLocalDate().toEpochDay() > today) 1440 else end.hour * 60 + end.minute
+        if (endMinute <= minute) {
+            showMessage("Pilih jam selesai setelah sekarang.")
+            return
+        }
+        updateDay(today, rebuildPlan = false) { it.copy(urgent = MinuteBlock(minute, endMinute), earliestMinute = endMinute) }
+        deferFocus(endAt) {
+            showMessage("Jadwal fleksibel digeser setelah urusan selesai.")
+            onSaved()
+        }
+    }
+
+    /** Atur Ulang → Mode Hari Ringan: non-critical routines and low-priority tasks move to tomorrow. */
+    fun rescheduleLight(onSaved: () -> Unit) {
+        val workspace = _state.value.data ?: return
+        val (today, _) = nowMinute(currentZone())
+        val day = LocalDate.ofEpochDay(today)
+        val tomorrow = day.plusDays(1)
+        val moved = workspace.routines.map { it.toSpec() }
+            .filter { it.active && it.runsOn(day.dayOfWeek.value) && !it.critical && !it.runsOn(tomorrow.dayOfWeek.value) }
+            .map { it.id }
+        updateDay(today + 1, rebuildPlan = false) { it.copy(extraRoutines = it.extraRoutines + moved) }
+        updateDay(today) { it.copy(light = true) }
+        showMessage("Mode Hari Ringan aktif. Rutinitas non-kritis dan tugas prioritas rendah pindah ke besok.")
+        onSaved()
+    }
+
+    /** Atur Ulang → Susun Ulang Otomatis: clears today's adjustments and re-slots what is not done from now on. */
+    fun rescheduleAuto(onSaved: () -> Unit) {
+        val workspace = _state.value.data ?: return
+        val uid = _state.value.uid ?: return
+        val (today, minute) = nowMinute(currentZone())
+        val done = planner?.day(uid, today)?.doneRoutines.orEmpty()
+        val profile = workspace.profile
+        val busy = (profile.busyUntilAt ?: 0L) > System.currentTimeMillis()
+        updateDay(today, rebuildPlan = !busy) { DayAdjustments(earliestMinute = minute, doneRoutines = done) }
+        if (busy) change { owner ->
+            repository.saveProfile(owner, profile.zoneId, profile.activeStartMinute, profile.activeEndMinute, null)
+            true
+        }
+        showMessage("Jadwal hari ini disusun ulang otomatis.")
+        onSaved()
+    }
+
+    /** Geser one routine: to the next free slot after its current end, or to tomorrow. */
+    fun shiftRoutine(id: String, currentEndMinute: Int, toTomorrow: Boolean) {
+        val (today, _) = nowMinute(currentZone())
+        if (toTomorrow) {
+            updateDay(today + 1, rebuildPlan = false) { it.copy(extraRoutines = it.extraRoutines + id) }
+            updateDay(today) { it.copy(skippedRoutines = it.skippedRoutines + id) }
+            showMessage("Rutinitas dipindah ke besok.")
+        } else {
+            updateDay(today) { it.copy(routineNotBefore = it.routineNotBefore + (id to currentEndMinute.coerceAtMost(1440))) }
+            showMessage("Rutinitas digeser ke slot berikutnya.")
+        }
+    }
+
+    /** Geser one task: its focus work today starts after [afterAt], or tomorrow. */
+    fun shiftTask(taskId: String, afterAt: Long, toTomorrow: Boolean) {
+        val zone = currentZone()
+        val (today, _) = nowMinute(zone)
+        val at = if (toTomorrow) LocalDate.ofEpochDay(today + 1).atStartOfDay(zone).toInstant().toEpochMilli() else afterAt
+        updateDay(today) { it.copy(taskNotBefore = it.taskNotBefore + (taskId to at)) }
+        showMessage(if (toTomorrow) "Tugas dipindah ke besok." else "Tugas digeser ke slot berikutnya.")
+    }
+
+    fun setRoutineDone(id: String, epochDay: Long, done: Boolean) = updateDay(epochDay) {
+        it.copy(doneRoutines = if (done) it.doneRoutines + id else it.doneRoutines - id)
+    }
+
+    fun saveReminders(settings: ReminderSettings) {
+        val store = planner ?: return
+        store.saveReminders(settings)
+        _state.update { it.copy(reminders = settings) }
+        focus.rescheduleReminders()
+    }
+
     private companion object {
         const val DEMO_UID = "tazer-demo-local"
+        const val LOCAL_UID = "tazer-local-guest"
     }
 }
 
