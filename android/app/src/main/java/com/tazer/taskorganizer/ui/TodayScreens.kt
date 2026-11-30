@@ -1,10 +1,12 @@
 package com.tazer.taskorganizer.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -66,6 +68,12 @@ import com.tazer.taskorganizer.data.toSpec
 import com.tazer.taskorganizer.domain.DailyPlanner
 import com.tazer.taskorganizer.domain.DayPart
 import com.tazer.taskorganizer.domain.FocusPreset
+import com.tazer.taskorganizer.domain.FlexibleBlock
+import com.tazer.taskorganizer.domain.FormChoices
+import com.tazer.taskorganizer.domain.GapKind
+import com.tazer.taskorganizer.domain.RaisePlan
+import com.tazer.taskorganizer.domain.TimelineGaps
+import com.tazer.taskorganizer.domain.RepeatChoice
 import com.tazer.taskorganizer.domain.PlacedRoutine
 import com.tazer.taskorganizer.domain.PlannerLayer
 import com.tazer.taskorganizer.domain.RoutineSpec
@@ -81,8 +89,12 @@ private val shortDayNames = listOf("Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Mi
 private data class DayRow(
     val id: String, val layer: PlannerLayer, val title: String, val start: Long, val end: Long,
     val routine: PlacedRoutine? = null, val session: WorkSession? = null, val category: String? = null,
-    val done: Boolean = false, val detail: String? = null,
-)
+    val done: Boolean = false, val detail: String? = null, val raised: Boolean = false,
+) {
+    /** Blocks that Naikkan jadwal may move: auto-slotted routines and pending focus work. */
+    val raisable get() = !done && (layer == PlannerLayer.ROUTINE && routine?.pinned == false ||
+        layer == PlannerLayer.TASK && session?.state == WorkSessionState.PENDING)
+}
 
 /** Category suggestions: the quick profile's set, the user's own list, then categories already in use. */
 internal fun categorySuggestions(state: TazerState, workspace: Workspace): List<String> =
@@ -132,7 +144,8 @@ internal fun TodayScreen(
                 val (s, e) = range(placed.block.start, placed.block.end)
                 add(DayRow("routine-${placed.routine.id}", PlannerLayer.ROUTINE, placed.routine.title, s, e, routine = placed,
                     category = placed.routine.category, done = placed.routine.id in adjustments.doneRoutines,
-                    detail = if (placed.displaced) "Jam ${formatMinute(requireNotNull(placed.routine.fixedStartMinute))} bentrok, digeser" else null))
+                    detail = if (placed.displaced) "Jam ${formatMinute(requireNotNull(placed.routine.fixedStartMinute))} bentrok, digeser" else null,
+                    raised = placed.raised))
             }
             workspace.sessions.filter {
                 (it.state == WorkSessionState.PENDING || it.state in ActiveFocusStates) &&
@@ -145,13 +158,31 @@ internal fun TodayScreen(
                 val open = workspace.subtasks.filter { it.taskId == task.id }
                 val detail = if (open.isEmpty()) null else "${open.count { it.completed }}/${open.size} sub-tugas selesai"
                 add(DayRow("work-${session.id}", PlannerLayer.TASK, task.title, start, end, session = session,
-                    category = task.course, detail = detail))
+                    category = task.course, detail = detail, raised = task.id in adjustments.raisedTasks))
             }
         }.sortedWith(compareBy<DayRow> { it.start }.thenBy { it.layer.ordinal }.thenBy { it.id })
     }
     var reschedule by rememberSaveable { mutableStateOf(false) }
     var bufferSheet by rememberSaveable { mutableStateOf(false) }
     var shiftRow by rememberSaveable { mutableStateOf<String?>(null) }
+    var raiseAt by rememberSaveable { mutableStateOf<String?>(null) }
+    // Latest end before each row, so a block nested inside a longer one never reads as free time.
+    val previousEnds = remember(rows) { rows.runningFold(Long.MIN_VALUE) { end, row -> maxOf(end, row.end) }.drop(1) }
+    fun minuteOf(at: Long) = ((at - dayStart) / 60_000).toInt().coerceIn(0, 1440)
+    val earliest = when {
+        day < today -> null
+        day == today -> java.time.Instant.ofEpochMilli(state.now).atZone(zone).let { (it.hour * 60 + it.minute + 4) / 5 * 5 }
+        else -> 0
+    }
+    fun chainAfter(index: Int) = rows.drop(index).takeWhile { it.raisable }
+    fun raisePlan(index: Int): RaisePlan? {
+        if (earliest == null || index == 0) return null
+        val blocks = chainAfter(index).map { row ->
+            row.routine?.let { FlexibleBlock(it.routine.id, true, minuteOf(row.start)) }
+                ?: FlexibleBlock(requireNotNull(row.session).taskId, false, minuteOf(row.start))
+        }.distinctBy { it.id to it.routine }
+        return TimelineGaps.raise(minuteOf(previousEnds[index - 1]), buffer, blocks, earliest)
+    }
     LazyColumn(
         Modifier.fillMaxWidth().testTag("today-timeline"),
         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 120.dp),
@@ -198,13 +229,28 @@ internal fun TodayScreen(
                 Text("Jadwal", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if (rows.isEmpty()) Text(
-                "Belum ada blok. Ketuk + untuk menambah rutinitas atau acara.",
+                "Belum ada blok. Ketuk + untuk menambah rutinitas, acara, atau jadwal tetap.",
                 Modifier.padding(vertical = 24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
         items(rows.size, key = { rows[it].id }) { index ->
             val row = rows[index]
-            if (index > 0) TransitionPill(buffer, rows[index - 1].end, row.start) { bufferSheet = true }
+            if (index > 0) {
+                val previousEnd = previousEnds[index - 1]
+                val gap = ((row.start - previousEnd) / 60_000).toInt()
+                val previous = rows[index - 1]
+                val jeda = if (previous.layer == PlannerLayer.TASK && row.layer == PlannerLayer.TASK) maxOf(buffer, focusPreset.breakMinutes) else buffer
+                if (TimelineGaps.kind(gap, jeda) == GapKind.FREE) {
+                    FreeTimeCard(TimelineGaps.freeMinutes(gap, jeda), previousEnd, row.start, row.title, zone,
+                        raisable = !state.busy && raisePlan(index) != null) { raiseAt = row.id }
+                } else {
+                    val raised = chainAfter(index).filter { it.raised }
+                    JedaLine(gap, previousEnd, row.start, zone, restore = if (row.raised && raised.isNotEmpty()) ({
+                        model.restoreRaised(day.toEpochDay(), raised.mapNotNull { it.routine?.routine?.id }.toSet(),
+                            raised.mapNotNull { it.session?.taskId }.toSet())
+                    }) else null, enabled = !state.busy) { bufferSheet = true }
+                }
+            }
             DayEntry(row, state, zone, day == today, model, openFocus, editRoutine) { shiftRow = row.id }
         }
         if (layers.routines.unplaced.isNotEmpty() || layers.routines.deferred.isNotEmpty()) item {
@@ -231,6 +277,18 @@ internal fun TodayScreen(
     }
     if (reschedule) RescheduleSheet(state, zone, model) { reschedule = false }
     if (bufferSheet) BufferSheet(buffer, state.busy, model) { bufferSheet = false }
+    rows.indexOfFirst { it.id == raiseAt }.takeIf { it > 0 }?.let { index ->
+        val plan = raisePlan(index)
+        val previousEnd = previousEnds[index - 1]
+        val previous = rows.take(index).last { it.end == previousEnd }
+        if (plan == null) raiseAt = null
+        else RaiseSheet(rows[index].title, chainAfter(index).size > 1, previous.title, formatTime(previousEnd, zone),
+            TimelineGaps.freeMinutes(((rows[index].start - previousEnd) / 60_000).toInt(), buffer), plan, buffer,
+            close = { raiseAt = null }) {
+            model.raiseSchedule(day.toEpochDay(), plan)
+            raiseAt = null
+        }
+    }
     rows.firstOrNull { it.id == shiftRow }?.let { row ->
         ShiftDialog(row.title, close = { shiftRow = null }) { tomorrow ->
             val routine = row.routine
@@ -286,29 +344,124 @@ private fun LayerTag(label: String, layer: PlannerLayer) {
     }
 }
 
-/** Tappable transition between two blocks; opens Edit Lama Jeda Antar-Lapisan. */
+/** Time column shared by the gap rows: start and end in small muted labels. */
 @Composable
-private fun TransitionPill(buffer: Int, previousEnd: Long, nextStart: Long, edit: () -> Unit) {
-    val neu = neu()
-    val gap = ((nextStart - previousEnd) / 60_000).toInt()
-    val label = when {
-        gap < 0 -> "Bertumpuk · jeda transisi $buffer menit"
-        gap > buffer + 5 -> "Jeda transisi $buffer menit · luang ${formatGap(gap)}"
-        else -> "Jeda transisi $buffer menit"
-    }
-    Row(Modifier.fillMaxWidth().padding(start = 68.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(
-            Modifier.clip(RoundedCornerShape(16.dp)).neumorphicInset(neu, 16.dp, 2.dp)
-                .border(1.dp, neu.outline.copy(alpha = .6f), RoundedCornerShape(16.dp))
-                .clickable(role = Role.Button, onClick = edit)
-                .semantics { contentDescription = "$label. Ketuk untuk mengubah lama jeda" }
-                .heightIn(min = 36.dp).padding(horizontal = 14.dp, vertical = 8.dp),
-            contentAlignment = Alignment.Center,
-        ) { Text(label, style = MaterialTheme.typography.labelMedium, color = neu.accent) }
+private fun GapTimes(from: Long, until: Long, zone: ZoneId) {
+    Column(Modifier.width(68.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(formatTime(from, zone), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(formatTime(until, zone), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
-private fun formatGap(minutes: Int) = if (minutes >= 60) "${minutes / 60} j ${minutes % 60} m" else "$minutes m"
+/**
+ * Short gap (v2.0.1): a calm recessed `Jeda N mnt` line with `Ubah` (Edit Lama Jeda) or, right after a raise,
+ * `Kembalikan`. Overlapping blocks read `Bertumpuk`.
+ */
+@Composable
+private fun JedaLine(gap: Int, from: Long, until: Long, zone: ZoneId, restore: (() -> Unit)?, enabled: Boolean, edit: () -> Unit) {
+    val neu = neu()
+    val label = if (gap < 0) "Bertumpuk" else if (restore != null) "Jeda aman $gap mnt" else "Jeda $gap mnt"
+    Row(Modifier.fillMaxWidth().padding(bottom = 10.dp).testTag("timeline-jeda"), verticalAlignment = Alignment.CenterVertically) {
+        if (gap > 0) GapTimes(from, until, zone) else Spacer(Modifier.width(68.dp))
+        Row(
+            Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).neumorphicInset(neu, 12.dp, 2.dp)
+                .border(1.dp, neu.outline.copy(alpha = .45f), RoundedCornerShape(12.dp))
+                .heightIn(min = 40.dp).padding(start = 14.dp, end = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(label, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, color = neu.muted)
+            if (restore != null) TextButton(onClick = restore, enabled = enabled,
+                modifier = Modifier.semantics { contentDescription = "Kembalikan jadwal yang dinaikkan" }) {
+                Text("Kembalikan", color = neu.accent)
+            } else TextButton(onClick = edit, enabled = enabled, modifier = Modifier.semantics { contentDescription = "Ubah lama jeda" }) {
+                Text("Ubah", color = neu.accent)
+            }
+        }
+    }
+}
+
+/**
+ * Real free time (v2.0.1): a dashed accent-soft pill with `Waktu luang <durasi>`, which block comes next, and
+ * `↑ Naikkan jadwal?` when a flexible block can move up.
+ */
+@Composable
+private fun FreeTimeCard(
+    free: Int, from: Long, until: Long, nextTitle: String, zone: ZoneId, raisable: Boolean, raise: () -> Unit,
+) {
+    val neu = neu()
+    val colors = MaterialTheme.colorScheme
+    val title = "Waktu luang ${TimelineGaps.format(free)}"
+    Row(Modifier.fillMaxWidth().padding(bottom = 10.dp).testTag("timeline-free"), verticalAlignment = Alignment.CenterVertically) {
+        GapTimes(from, until, zone)
+        BoxWithConstraints(
+            Modifier.weight(1f).background(colors.primaryContainer.copy(alpha = if (LocalTazerDark.current) .5f else .75f), RoundedCornerShape(14.dp))
+                .dashedBorder(neu.accent, 14.dp).padding(start = 14.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
+        ) {
+            val text: @Composable (Modifier) -> Unit = { modifier ->
+                Column(modifier.semantics(mergeDescendants = true) { }) {
+                    Text(title, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = neu.accent)
+                    Text("Ada jeda panjang sebelum $nextTitle", style = MaterialTheme.typography.bodySmall, color = neu.muted,
+                        maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            val button: @Composable () -> Unit = {
+                if (raisable) PrimaryButton(onClick = raise, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                    modifier = Modifier.heightIn(min = 40.dp).semantics { contentDescription = "Naikkan jadwal? $title" }) {
+                    Text("↑ Naikkan jadwal?", style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                }
+            }
+            // Side by side as in the mockup; stacked on narrow cards or large font sizes.
+            if (maxWidth >= 300.dp * androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f)) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                text(Modifier.weight(1f))
+                button()
+            } else Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                text(Modifier)
+                button()
+            }
+        }
+    }
+}
+
+/** `Dinaikkan ↑` on a block moved up by Naikkan jadwal. */
+@Composable
+private fun RaisedTag() {
+    val neu = neu()
+    Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.primaryContainer, contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        border = BorderStroke(1.dp, neu.accent.copy(alpha = .6f))) {
+        Text("Dinaikkan ↑", Modifier.padding(horizontal = 10.dp, vertical = 5.dp), style = MaterialTheme.typography.labelMedium)
+    }
+}
+
+/** “Ingin menaikkan jadwal?”: raise the flexible blocks after the free time, or keep it as a break. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun RaiseSheet(
+    nextTitle: String, more: Boolean, previousTitle: String, previousEnd: String, free: Int, plan: RaisePlan, buffer: Int,
+    close: () -> Unit, raise: () -> Unit,
+) {
+    val neu = neu()
+    ModalBottomSheet(onDismissRequest = close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = neu.canvas) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 24.dp).navigationBarsPadding(),
+            verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("Ingin menaikkan jadwal?", style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
+            Text("Kamu punya waktu luang ${TimelineGaps.format(free)} setelah $previousTitle ($previousEnd). Pilih tindakan:",
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            PrimaryButton(onClick = raise, modifier = Modifier.fillMaxWidth().testTag("raise-confirm"),
+                contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp)) {
+                Column(Modifier.fillMaxWidth()) {
+                    Text("↑ Naikkan $nextTitle${if (more) " & jadwal fleksibel setelahnya" else ""} ke ${formatMinute(plan.newStart)}",
+                        style = MaterialTheme.typography.titleSmall)
+                    Text("Tetap menyisakan jeda aman $buffer menit. Jadwal Tetap dan Acara tidak bergeser.",
+                        style = MaterialTheme.typography.bodySmall)
+                }
+            }
+            OutlinedButton(onClick = close, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                Text("Biarkan waktu luang untuk istirahat")
+            }
+        }
+    }
+}
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -361,6 +514,7 @@ private fun DayEntry(
                         row.category?.takeIf(String::isNotBlank)?.let { CourseChip(it) }
                         LayerTag("${((row.end - row.start) / 60_000).coerceAtLeast(1)} menit", PlannerLayer.TASK)
                         if (row.routine?.pinned == true) LayerTag("Jam terkunci", PlannerLayer.TASK)
+                        if (row.raised) RaisedTag()
                     }
                     row.detail?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     if (flexible && isToday && !row.done && row.session?.state !in ActiveFocusStates) {
@@ -463,33 +617,36 @@ internal fun BufferSheet(current: Int, busy: Boolean, model: TazerViewModel, clo
     ModalBottomSheet(onDismissRequest = close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = neu.canvas) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 24.dp).navigationBarsPadding()) {
-            BufferEditor(current, busy) { minutes -> model.saveBuffer(minutes) { model.showMessage("Jeda transisi $minutes menit diterapkan."); close() } }
+            BufferEditor(current, busy) { minutes -> model.saveBuffer(minutes) { model.showMessage("Jeda $minutes menit diterapkan."); close() } }
         }
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+/**
+ * Lama Jeda Antar-Lapisan (v2.0.1): a dropdown of 0–60 minute presets that applies at once, plus `✎ Kustom...`
+ * with a 0–180 minute field and `Terapkan`.
+ */
 @Composable
-internal fun BufferEditor(current: Int, busy: Boolean, save: (Int) -> Unit) {
-    var chosen by rememberSaveable(current) { mutableIntStateOf(current) }
-    var custom by rememberSaveable(current) { mutableStateOf(if (current in DailyPlanner.BUFFER_PRESETS) "" else current.toString()) }
-    val customValue = custom.trim().toIntOrNull()
-    val value = if (custom.isBlank()) chosen else customValue?.takeIf { it in DailyPlanner.BUFFER_RANGE }
+internal fun BufferEditor(current: Int, busy: Boolean, showHeading: Boolean = true, save: (Int) -> Unit) {
+    val presets = DailyPlanner.BUFFER_PRESETS
+    var custom by rememberSaveable(current) { mutableStateOf(current !in presets) }
+    var text by rememberSaveable(current) { mutableStateOf(current.toString()) }
+    val value = FormChoices.parseMinutes(text, DailyPlanner.BUFFER_RANGE)
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("Edit Lama Jeda Antar-Lapisan", style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
-        Text("Jeda ini disisipkan di antara Jadwal Tetap, Acara, Rutinitas, dan Tugas. Blok fleksibel langsung dihitung ulang.",
-            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            DailyPlanner.BUFFER_PRESETS.forEach { option ->
-                FilterChip(custom.isBlank() && chosen == option, { chosen = option; custom = "" }, label = { Text("$option menit") },
-                    enabled = !busy, colors = accentChipColors())
-            }
+        if (showHeading) {
+            Text("Edit Lama Jeda Antar-Lapisan", style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
+            Text("Jeda ini disisipkan di antara Jadwal Tetap, Acara, Rutinitas, dan Tugas. Blok fleksibel langsung dihitung ulang.",
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        OutlinedTextField(custom, { custom = it.filter(Char::isDigit).take(3) }, Modifier.fillMaxWidth(),
-            label = { Text("Menit kustom (0–180)") }, singleLine = true, enabled = !busy,
-            isError = custom.isNotBlank() && value == null, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
-        PrimaryButton(onClick = { save(requireNotNull(value)) }, enabled = !busy && value != null, modifier = Modifier.fillMaxWidth()) {
-            Text("Simpan jeda")
+        Column {
+            NeuDropdown("Lama jeda", if (custom) minutesLabel(value, presets, true) else "$current menit",
+                presets.map { "$it menit" } + "✎ Kustom (0–180 menit)...", { index ->
+                    if (index == presets.size) custom = true
+                    else { custom = false; text = presets[index].toString(); if (presets[index] != current) save(presets[index]) }
+                }, enabled = !busy, showLabel = showHeading)
+            if (custom) CustomValueBox(text, { text = it.filter(Char::isDigit).take(3) }, "Menit (0–180)", numeric = true,
+                suffix = "mnt", isError = text.isNotBlank() && value == null, enabled = !busy, action = "Terapkan",
+                actionEnabled = value != null && value != current) { save(requireNotNull(value)) }
         }
     }
 }
@@ -580,39 +737,20 @@ private fun RoutineForm(
     var start by rememberSaveable { mutableIntStateOf(routine?.fixedStartMinute ?: 16 * 60 + 30) }
     var priority by rememberSaveable { mutableIntStateOf(routine?.priority ?: RoutineSpec.PRIORITY_MEDIUM) }
     var active by rememberSaveable { mutableStateOf(routine?.active ?: true) }
-    val minutes = duration.trim().toIntOrNull()?.takeIf { it in RoutineSpec.DURATION_RANGE }
-    val valid = title.trim().length in 1..120 && minutes != null && days != 0 && category.trim().length <= 60
+    val minutes = FormChoices.parseMinutes(duration, RoutineSpec.DURATION_RANGE)
+    val valid = title.trim().length in 1..120 && minutes != null && days != 0 && category.trim().length <= FormChoices.MAX_CATEGORY_LENGTH
     NeuCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(if (routine == null) "Tambah rutinitas" else "Edit rutinitas", style = MaterialTheme.typography.titleMedium)
             OutlinedTextField(title, { title = it }, Modifier.fillMaxWidth(), label = { Text("Nama rutinitas") }, singleLine = true, enabled = !busy)
-            OutlinedTextField(category, { category = it }, Modifier.fillMaxWidth(), label = { Text("Kategori") }, singleLine = true, enabled = !busy)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                categories.take(10).forEach { option ->
-                    FilterChip(category == option, { category = option }, label = { Text(option) }, enabled = !busy, colors = accentChipColors())
-                }
-            }
-            Text("Durasi", style = MaterialTheme.typography.labelLarge)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
-                itemVerticalAlignment = Alignment.CenterVertically) {
-                listOf(15, 30, 45, 60, 90).forEach { option ->
-                    FilterChip(minutes == option, { duration = option.toString() }, label = { Text("$option m") }, enabled = !busy, colors = accentChipColors())
-                }
-                OutlinedTextField(duration, { duration = it.filter(Char::isDigit).take(3) }, Modifier.width(120.dp),
-                    label = { Text("Menit") }, singleLine = true, enabled = !busy, isError = minutes == null,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
-            }
-            Text("Hari berulang", style = MaterialTheme.typography.labelLarge)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                FilterChip(days == RoutineSpec.EVERY_DAY, { days = RoutineSpec.EVERY_DAY }, label = { Text("Setiap hari") }, enabled = !busy, colors = accentChipColors())
-                shortDayNames.forEachIndexed { index, name ->
-                    val bit = 1 shl index
-                    FilterChip(days and bit != 0, { days = days xor bit }, label = { Text(name) }, enabled = !busy, colors = accentChipColors(),
-                        modifier = Modifier.semantics { contentDescription = dayName(index + 1) })
-                }
-            }
-            Text("Waktu", style = MaterialTheme.typography.labelLarge)
-            NeuSegmented(listOf("Otomatis", "Jam spesifik"), if (pinned) 1 else 0, { pinned = it == 1 })
+            CategoryDropdown(category, categories, !busy, model) { category = it }
+            DurationDropdown(duration, RoutineSpec.DURATION_RANGE, !busy) { duration = it }
+            RepeatDropdown(days, !busy) { days = it }
+            val partOptions = DayPart.entries.map { "Otomatis · ${it.label} (${formatMinute(it.startMinute)}–${formatMinute(it.endMinute)})" } +
+                "✎ Jam Spesifik (Kustom)..."
+            NeuDropdown("Preferensi Waktu", if (pinned) "Jam spesifik · ${formatMinute(start)}" else partOptions[part.ordinal], partOptions,
+                { index -> if (index == DayPart.entries.size) pinned = true else { pinned = false; part = DayPart.entries[index] } },
+                enabled = !busy)
             if (pinned) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Mulai jam", color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -620,10 +758,8 @@ private fun RoutineForm(
                 }
                 Text("Jam dikunci. Pilih Otomatis untuk kembali ke slot ${part.label}.", style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
-            } else {
-                NeuSegmented(DayPart.entries.map { it.label }, part.ordinal, { part = DayPart.entries[it] })
             }
-            Text("Prioritas", style = MaterialTheme.typography.labelLarge)
+            Text("Prioritas", style = MaterialTheme.typography.labelLarge, color = neu().muted)
             NeuSegmented(listOf("Rendah", "Sedang", "Tinggi"), priority - 1, { priority = it + 1 })
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Aktif", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
@@ -643,6 +779,80 @@ private fun RoutineForm(
                     TextButton(onClick = { delete(routine.id) }, enabled = !busy) { Text("Hapus", color = MaterialTheme.colorScheme.error) }
                 }
             }
+        }
+    }
+}
+
+/**
+ * Kategori dropdown (v2.0.1): the suggested and saved categories, the stored value of older data, and
+ * `+ Kustom (isi sendiri)...` with an inline field whose `Pakai` saves the name for later sessions.
+ */
+@Composable
+internal fun CategoryDropdown(
+    value: String, suggested: List<String>, enabled: Boolean, model: TazerViewModel, label: String = "Kategori",
+    choose: (String) -> Unit,
+) {
+    val options = remember(suggested, value) { FormChoices.categoryOptions(suggested, value) }
+    var custom by rememberSaveable { mutableStateOf(false) }
+    var typed by rememberSaveable { mutableStateOf("") }
+    Column {
+        NeuDropdown(label, if (custom) CustomCategoryLabel else value.ifBlank { "Pilih kategori" }, options + CustomCategoryLabel,
+            { index -> if (index == options.size) custom = true else { custom = false; choose(options[index]) } }, enabled = enabled)
+        if (custom) {
+            val clean = typed.trim()
+            CustomValueBox(typed, { typed = it.take(FormChoices.MAX_CATEGORY_LENGTH) }, "Ketik kategori baru (mis. Musik)",
+                enabled = enabled, action = "Pakai", actionEnabled = clean.isNotEmpty()) {
+                model.addCustomCategory(clean)
+                choose(options.firstOrNull { it.equals(clean, ignoreCase = true) } ?: clean)
+                model.showMessage("Kategori “$clean” ditambahkan ke dropdown.")
+                typed = ""
+                custom = false
+            }
+        }
+    }
+}
+
+internal const val CustomCategoryLabel = "+ Kustom (isi sendiri)..."
+
+/** Durasi dropdown (15–120 menit) with `✎ Kustom...` and an inline minute field checked against [range]. */
+@Composable
+internal fun DurationDropdown(
+    text: String, range: IntRange, enabled: Boolean, label: String = "Durasi", choose: (String) -> Unit,
+) {
+    val presets = FormChoices.DURATION_PRESETS
+    val value = FormChoices.parseMinutes(text, range)
+    var custom by rememberSaveable { mutableStateOf(text.isNotBlank() && FormChoices.presetIndex(text.trim().toIntOrNull(), presets) < 0) }
+    Column {
+        NeuDropdown(label, if (custom) minutesLabel(value, presets, true) else if (value == null) "Pilih durasi" else "$value menit",
+            presets.map { "$it menit" } + CustomOptionLabel,
+            { index -> if (index == presets.size) custom = true else { custom = false; choose(presets[index].toString()) } }, enabled = enabled)
+        if (custom) CustomValueBox(text, { choose(it.filter(Char::isDigit).take(5)) }, "Menit (${range.first}–${range.last})",
+            numeric = true, suffix = "mnt", isError = text.isNotBlank() && value == null, enabled = enabled)
+    }
+}
+
+/** Pengulangan dropdown; the seven day chips appear only for `Pilih Hari Kustom...` or to adjust `3x Seminggu`. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun RepeatDropdown(days: Int, enabled: Boolean, choose: (Int) -> Unit) {
+    var choice by rememberSaveable { mutableStateOf(RepeatChoice.of(days)) }
+    Column {
+        NeuDropdown("Pengulangan", choice.label, RepeatChoice.entries.map { it.label }, { index ->
+            choice = RepeatChoice.entries[index]
+            choice.mask?.let(choose)
+        }, enabled = enabled)
+        if (choice.showsDays) {
+            FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                shortDayNames.forEachIndexed { index, name ->
+                    FilterChip(days and (1 shl index) != 0, {
+                        val next = FormChoices.toggleDay(days, index)
+                        choice = FormChoices.choiceAfterToggle(next)
+                        choose(next)
+                    }, label = { Text(name) }, enabled = enabled, colors = accentChipColors(),
+                        modifier = Modifier.semantics { contentDescription = dayName(index + 1) })
+                }
+            }
+            if (days == 0) Text("Pilih minimal satu hari.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
         }
     }
 }

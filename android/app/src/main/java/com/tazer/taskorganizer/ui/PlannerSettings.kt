@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -47,11 +48,11 @@ import com.tazer.taskorganizer.domain.ReminderSound
 import com.tazer.taskorganizer.timer.ReminderAlarms
 import com.tazer.taskorganizer.timer.ReminderPreview
 
-/** Notifikasi & Pengingat: repeating reminder interval, lead time, and one of six sounds with a ▶ preview. */
-@OptIn(ExperimentalLayoutApi::class)
+/** Notifikasi & Pengingat (v2.0.1): toggle, Mulai Ingatkan and Interval dropdowns with `Kustom`, and the sound dropdown with ▶ Tes. */
 @Composable
 internal fun ReminderSetting(
     settings: ReminderSettings, permissionRefresh: Int, save: (ReminderSettings) -> Unit, requestNotifications: () -> Unit,
+    showHeading: Boolean = true,
 ) {
     val context = LocalContext.current
     val preview = remember(context) { ReminderPreview(context.applicationContext) }
@@ -60,12 +61,8 @@ internal fun ReminderSetting(
     val exact = remember(permissionRefresh) {
         Build.VERSION.SDK_INT < Build.VERSION_CODES.S || context.getSystemService(AlarmManager::class.java).canScheduleExactAlarms()
     }
-    val customInterval = settings.intervalMinutes !in ReminderSchedule.INTERVAL_PRESETS
-    var custom by rememberSaveable(settings.intervalMinutes) { mutableStateOf(if (customInterval) settings.intervalMinutes.toString() else "") }
-    var customOpen by rememberSaveable { mutableStateOf(customInterval) }
-    val neu = neu()
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("Notifikasi & Pengingat", style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (showHeading) Text("Notifikasi & Pengingat", style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("Pengingat berkala", style = MaterialTheme.typography.bodyLarge)
@@ -83,67 +80,57 @@ internal fun ReminderSetting(
             "Tanpa izin alarm tepat, Android bisa menunda pengingat beberapa menit.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Text("Mulai mengingatkan sebelum kegiatan", style = MaterialTheme.typography.labelLarge)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            ReminderSchedule.LEAD_PRESETS.forEach { lead ->
-                FilterChip(settings.leadMinutes == lead, { save(settings.copy(leadMinutes = lead)) },
-                    label = { Text("$lead menit") }, colors = accentChipColors())
-            }
+        MinutesSetting("Mulai ingatkan", settings.leadMinutes, ReminderSchedule.LEAD_PRESETS, { "$it menit sebelumnya" }) {
+            save(settings.copy(leadMinutes = it))
         }
-        Text("Ulangi setiap", style = MaterialTheme.typography.labelLarge)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            ReminderSchedule.INTERVAL_PRESETS.forEach { interval ->
-                FilterChip(!customOpen && settings.intervalMinutes == interval, {
-                    customOpen = false
-                    save(settings.copy(intervalMinutes = interval))
-                }, label = { Text("$interval menit") }, colors = accentChipColors())
-            }
-            FilterChip(customOpen, { customOpen = true }, label = { Text("Kustom") }, colors = accentChipColors())
-        }
-        if (customOpen) {
-            val parsed = ReminderSchedule.parseMinutes(custom)
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(custom, { custom = it.filter(Char::isDigit).take(3) }, Modifier.width(150.dp),
-                    label = { Text("Menit (1–180)") }, singleLine = true, isError = custom.isNotBlank() && parsed == null,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
-                PrimaryButton(onClick = { save(settings.copy(intervalMinutes = requireNotNull(parsed))) }, enabled = parsed != null) {
-                    Text("Terapkan")
-                }
-            }
+        MinutesSetting("Interval pengingat", settings.intervalMinutes, ReminderSchedule.INTERVAL_PRESETS, { "Setiap $it menit" }) {
+            save(settings.copy(intervalMinutes = it))
         }
         Text("Pengingat berulang tiap ${settings.intervalMinutes} menit mulai ${settings.leadMinutes} menit sebelum kegiatan, " +
             "sampai kegiatan dimulai atau kamu menutupnya dari notifikasi.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text("Bunyi notifikasi", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 4.dp))
-        Column(Modifier.selectableGroup()) {
-            ReminderSound.entries.forEach { sound ->
-                Row(
-                    Modifier.fillMaxWidth().heightIn(min = 52.dp)
-                        .selectable(settings.sound == sound, role = Role.RadioButton) { save(settings.copy(sound = sound)) },
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    RadioButton(settings.sound == sound, onClick = null, colors = RadioButtonDefaults.colors(selectedColor = neu.accent))
-                    Text(sound.label, Modifier.weight(1f).padding(start = 12.dp), style = MaterialTheme.typography.bodyLarge)
-                    NeuIconAction(TazerGlyph.Play, "Putar contoh ${sound.label}") { preview.play(sound) }
-                }
+        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            NeuDropdown("Variasi bunyi notifikasi", settings.sound.label, ReminderSound.entries.map { it.label },
+                { save(settings.copy(sound = ReminderSound.entries[it])) }, Modifier.weight(1f))
+            PrimaryButton(onClick = { preview.play(settings.sound) }, contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = "Putar contoh ${settings.sound.label}" }) {
+                Text("▶ Tes")
             }
         }
+    }
+}
+
+/** A minutes dropdown with presets and `✎ Kustom (1–180 menit)...` that saves at once or with `Terapkan`. */
+@Composable
+private fun MinutesSetting(label: String, current: Int, presets: List<Int>, text: (Int) -> String, save: (Int) -> Unit) {
+    var custom by rememberSaveable(label) { mutableStateOf(current !in presets) }
+    var typed by rememberSaveable(label, current) { mutableStateOf(current.toString()) }
+    val parsed = ReminderSchedule.parseMinutes(typed)
+    Column {
+        NeuDropdown(label, if (custom) "Kustom · ${text(current)}" else text(current),
+            presets.map(text) + "✎ Kustom (1–180 menit)...", { index ->
+                if (index == presets.size) custom = true else { custom = false; save(presets[index]) }
+            })
+        if (custom) CustomValueBox(typed, { typed = it.filter(Char::isDigit).take(3) }, "Menit (1–180)", numeric = true,
+            suffix = "menit", isError = typed.isNotBlank() && parsed == null, action = "Terapkan",
+            actionEnabled = parsed != null && parsed != current) { save(requireNotNull(parsed)) }
     }
 }
 
 /** Profil & Kategori: the quick profile and the user's own categories (add, rename everywhere, remove). */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun CategorySetting(workspace: Workspace, state: TazerState, model: TazerViewModel) {
+internal fun CategorySetting(workspace: Workspace, state: TazerState, model: TazerViewModel, compact: Boolean = false) {
     var added by rememberSaveable { mutableStateOf("") }
     var editing by rememberSaveable { mutableStateOf<String?>(null) }
     val categories = remember(workspace, state.planner) { categorySuggestions(state, workspace) }
     val kind = state.planner.kind
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("Profil & Kategori", style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
+        Text(if (compact) "Kategori" else "Profil & Kategori", style = if (compact) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleLarge,
+            modifier = Modifier.semantics { heading() })
         Text("Kategori menggantikan mata kuliah dan berlaku untuk tugas, rutinitas, filter, dan statistik.",
             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        NeuSegmented(UserKind.entries.map { it.label }, UserKind.entries.indexOf(kind ?: UserKind.STUDENT), { model.saveKind(UserKind.entries[it]) })
+        if (!compact) NeuSegmented(UserKind.entries.map { it.label }, UserKind.entries.indexOf(kind ?: UserKind.STUDENT), { model.saveKind(UserKind.entries[it]) })
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             categories.forEach { category ->
                 FilterChip(false, { editing = category }, label = { Text(category) }, leadingIcon = { CourseDot(category) },

@@ -1,6 +1,23 @@
 package com.tazer.taskorganizer.ui
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontWeight
+import com.tazer.taskorganizer.BuildConfig
+import com.tazer.taskorganizer.data.UserKind
+import com.tazer.taskorganizer.domain.FocusPresetMode
+import com.tazer.taskorganizer.timer.BriefingPreferences
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.snapping.SnapPosition
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
@@ -179,6 +196,10 @@ internal fun DateSpinner(day: LocalDate, today: LocalDate, selectDay: (LocalDate
     }
 }
 
+/**
+ * Pengaturan (v2.0.1): five collapsible group cards, each with an icon, its title and a live one-line summary of what
+ * is active. All groups start closed, so the five categories fit on one screen.
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun SettingsScreen(
@@ -187,44 +208,143 @@ internal fun SettingsScreen(
     permissionRefresh: Int, requestNotifications: () -> Unit, openFocusSettings: () -> Unit,
 ) {
     val profile = workspace.profile
-    LazyColumn(contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp)) {
-        // Each settings group is one raised card on the canvas, in the same order as before.
-        item {
-            SettingsCard { ThemeSetting(theme, setTheme, accent, setAccent) }
-            SettingsCard { DailyBriefingSetting(permissionRefresh, requestNotifications) }
-            SettingsCard { ReleaseUpdateSetting() }
-            SettingsCard { OutlinedButton(onClick = openFocusSettings) { Text("Pengaturan fokus") } }
-            SettingsCard { ReminderSetting(state.reminders, permissionRefresh, model::saveReminders, requestNotifications) }
-            SettingsCard { BufferEditor(state.planner.bufferMinutes, state.busy) { minutes -> model.saveBuffer(minutes) { model.showMessage("Jeda transisi $minutes menit diterapkan.") } } }
-            SettingsCard { CategorySetting(workspace, state, model) }
-            state.cloudStatus?.let { status ->
-                SettingsCard {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("Sinkronisasi cloud", style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
-                        Text(status, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        PrimaryButton(onClick = model::syncNow, enabled = !state.cloudSyncing) { Text("Sinkronkan sekarang") }
-                    }
+    val context = LocalContext.current
+    // Every group starts closed with its live summary, so all five fit on one screen even with large fonts.
+    var appearance by rememberSaveable { mutableStateOf(false) }
+    var planner by rememberSaveable { mutableStateOf(false) }
+    var notifications by rememberSaveable { mutableStateOf(false) }
+    var account by rememberSaveable { mutableStateOf(false) }
+    var about by rememberSaveable { mutableStateOf(false) }
+    var categories by rememberSaveable { mutableStateOf(false) }
+    val kind = state.planner.kind ?: UserKind.STUDENT
+    val focus = model.focus.focusSettings()
+    val briefing = remember(permissionRefresh, notifications, state.now / 60_000) { BriefingPreferences(context).read() }
+    LazyColumn(contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 24.dp)) {
+        item(key = "appearance") {
+            SettingsGroup(TazerGlyph.Palette, "Tampilan & Personalisasi",
+                "${theme.label} · Aksen ${accent.label} · Profil ${kind.label}", appearance, { appearance = !appearance }) {
+                ThemeSetting(theme, setTheme, accent, setAccent, compact = true)
+                Text("Profil penggunaan", style = MaterialTheme.typography.labelLarge, color = neu().muted)
+                NeuSegmented(UserKind.entries.map { it.label }, UserKind.entries.indexOf(kind), { model.saveKind(UserKind.entries[it]) })
+                TextButton(onClick = { categories = !categories }, modifier = Modifier.semantics {
+                    stateDescription = if (categories) "Terbuka" else "Tertutup"
+                }) { Text(if (categories) "Tutup kategori & warna" else "Kelola kategori & warna", color = neu().accent) }
+                if (categories) {
+                    CategorySetting(workspace, state, model, compact = true)
+                    CourseColorSetting(remember(workspace.tasks, workspace.routines) {
+                        TaskSearch.courses(workspace.tasks.map { it.course } + workspace.routines.map { it.category })
+                    }, model::chooseCourseColor)
                 }
             }
-            SettingsCard { ProfileForm(profile, state.busy, model) }
         }
-        item {
-            SettingsCard {
-                CourseColorSetting(remember(workspace.tasks, workspace.routines) {
-                    TaskSearch.courses(workspace.tasks.map { it.course } + workspace.routines.map { it.category })
-                },
-                    model::chooseCourseColor)
+        item(key = "planner") {
+            val preset = when (focus.preset.mode) {
+                FocusPresetMode.DEEP_WORK -> "Deep Work"
+                FocusPresetMode.POMODORO -> "Pomodoro"
+                FocusPresetMode.CUSTOM -> "Kustom"
             }
-            SettingsCard { DataBackupSetting(state.busy, model) }
-            SettingsCard { AccountSettings(state, model) }
+            SettingsGroup(TazerGlyph.Timer, "Jadwal & Auto-Planner",
+                "Jeda ${state.planner.bufferMinutes} mnt · $preset ${focus.preset.workMinutes}/${focus.preset.breakMinutes} · " +
+                    if (focus.dndEnabled) "DND Fokus" else "DND mati", planner, { planner = !planner }) {
+                SettingRowTitle("Lama Jeda Antar-Lapisan", "Jarak aman antar blok otomatis di Hari Ini.")
+                BufferEditor(state.planner.bufferMinutes, state.busy, showHeading = false) { minutes ->
+                    model.saveBuffer(minutes) { model.showMessage("Jeda $minutes menit diterapkan.") }
+                }
+                SettingRowTitle("Preset Focus Timer & DND",
+                    "${focus.preset.workMinutes} mnt fokus · ${focus.preset.breakMinutes} mnt istirahat · Ringbell 3 dtk")
+                OutlinedButton(onClick = openFocusSettings) { Text("Pengaturan fokus") }
+                ProfileForm(profile, state.busy, model)
+            }
+        }
+        item(key = "notifications") {
+            val briefingText = when {
+                briefing.morningEnabled && briefing.eveningEnabled -> "Briefing pagi & malam"
+                briefing.morningEnabled -> "Briefing pagi"
+                briefing.eveningEnabled -> "Briefing malam"
+                else -> "Tanpa briefing"
+            }
+            val reminders = state.reminders
+            SettingsGroup(TazerGlyph.Bell, "Notifikasi & Pengingat",
+                (if (reminders.enabled) "Ulangi tiap ${reminders.intervalMinutes} mnt" else "Pengingat mati") +
+                    " · ${reminders.sound.label} · $briefingText", notifications, { notifications = !notifications }) {
+                ReminderSetting(reminders, permissionRefresh, model::saveReminders, requestNotifications, showHeading = false)
+                HorizontalDivider(color = neu().outline.copy(alpha = .3f))
+                DailyBriefingSetting(permissionRefresh, requestNotifications)
+            }
+        }
+        item(key = "account") {
+            val who = when {
+                state.guest -> "Mode Lokal"
+                state.demo -> "Demo lokal"
+                else -> state.subscription?.tier?.name?.let { "Akun $it" } ?: "Akun"
+            }
+            SettingsGroup(TazerGlyph.Cloud, "Akun & Sinkronisasi",
+                "$who · ${if (state.cloudStatus != null) "Cloud Sync" else "Tanpa Cloud Sync"} · Backup JSON & .ics",
+                account, { account = !account }) {
+                AccountSettings(state, model)
+                state.cloudStatus?.let { status ->
+                    HorizontalDivider(color = neu().outline.copy(alpha = .3f))
+                    Text("Sinkronisasi cloud", style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
+                    Text(status, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    PrimaryButton(onClick = model::syncNow, enabled = !state.cloudSyncing) { Text("Sinkronkan sekarang") }
+                }
+                HorizontalDivider(color = neu().outline.copy(alpha = .3f))
+                DataBackupSetting(state.busy, model)
+            }
+        }
+        item(key = "about") {
+            SettingsGroup(TazerGlyph.Info, "Tentang & Pembaruan", "Tazer v${BuildConfig.VERSION_NAME} · Cek Update GitHub Releases",
+                about, { about = !about }) {
+                ReleaseUpdateSetting()
+            }
         }
     }
 }
 
 @Composable
-private fun SettingsCard(content: @Composable () -> Unit) {
-    NeuCard(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-        Column(Modifier.padding(18.dp)) { content() }
+private fun SettingRowTitle(title: String, detail: String) {
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(title, style = MaterialTheme.typography.titleSmall)
+        Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** One accordion group of Pengaturan: icon tile, title, live summary and a chevron that turns while open. */
+@Composable
+private fun SettingsGroup(
+    glyph: TazerGlyph, title: String, summary: String, expanded: Boolean, toggle: () -> Unit,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val neu = neu()
+    val rotation by animateFloatAsState(if (expanded) 180f else 0f, label = "settings-chevron")
+    NeuCard(Modifier.fillMaxWidth().padding(vertical = 6.dp), border = if (expanded) neu.accent.copy(alpha = .55f) else null) {
+        Column(Modifier.animateContentSize()) {
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 68.dp)
+                    .clickable(role = Role.Button, onClickLabel = if (expanded) "Tutup grup" else "Buka grup", onClick = toggle)
+                    .semantics { stateDescription = if (expanded) "Terbuka" else "Tertutup"; heading() }
+                    .testTag("settings-group")
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Box(Modifier.size(42.dp).background(MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(13.dp)),
+                    contentAlignment = Alignment.Center) {
+                    CompositionLocalProvider(LocalContentColor provides neu.accent) { TazerIcon(glyph) }
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(title, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold), color = neu.ink)
+                    Text(summary, style = MaterialTheme.typography.bodySmall, color = neu.muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+                Box(Modifier.rotate(rotation)) {
+                    CompositionLocalProvider(LocalContentColor provides if (expanded) neu.accent else neu.muted) { TazerIcon(TazerGlyph.Down) }
+                }
+            }
+            if (expanded) {
+                HorizontalDivider(color = neu.outline.copy(alpha = .3f))
+                Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 18.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp), content = content)
+            }
+        }
     }
 }
 

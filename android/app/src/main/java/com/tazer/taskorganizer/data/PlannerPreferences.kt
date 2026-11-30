@@ -122,6 +122,8 @@ class PlannerPreferences(context: Context) {
             put("done", JSONArray(day.doneRoutines.sorted()))
             put("routineNotBefore", JSONObject(day.routineNotBefore.toSortedMap() as Map<*, *>))
             put("taskNotBefore", JSONObject(day.taskNotBefore.toSortedMap() as Map<*, *>))
+            put("raisedRoutines", JSONObject(day.raisedRoutines.toSortedMap() as Map<*, *>))
+            put("raisedTasks", JSONObject(day.raisedTasks.toSortedMap() as Map<*, *>))
         }
 
         fun decodeDay(json: JSONObject): DayAdjustments {
@@ -139,6 +141,8 @@ class PlannerPreferences(context: Context) {
                 routineNotBefore = map("routineNotBefore") { obj, key -> obj.getInt(key).coerceIn(0, 1440) },
                 taskNotBefore = map("taskNotBefore") { obj, key -> obj.getLong(key) },
                 doneRoutines = strings("done"),
+                raisedRoutines = map("raisedRoutines") { obj, key -> obj.getInt(key).coerceIn(0, 1440) },
+                raisedTasks = map("raisedTasks") { obj, key -> obj.getLong(key) },
             )
         }
     }

@@ -92,6 +92,20 @@ Untuk redistribusi, perlakukan menit sesi yang sudah dipesan sebagai tetap. Hitu
 
 **Geser** pada satu kartu: rutinitas ke slot berikutnya (`routineNotBefore = akhir blok`) atau ke besok (`skipped` hari ini, `extra` besok); tugas ke slot berikutnya atau besok lewat `taskNotBefore`. Tugas dengan `notBefore` direncanakan setelah tugas bebas, berurutan menaik, dengan sesi yang sudah ditempatkan (plus jeda preset) sebagai interval tercadang.
 
+### Waktu luang dan Naikkan jadwal (v2.0.1)
+
+`TimelineGaps` mengklasifikasikan celah antara akhir blok sebelumnya (maksimum akhir semua blok sebelumnya) dan awal blok berikutnya. Jeda yang diharapkan adalah jeda transisi, atau jeda preset fokus bila kedua blok adalah sesi fokus.
+
+1. **Bertumpuk** bila celah < 0.
+2. **Jeda** bila `celah − jeda < 10 menit`. Timeline menampilkan baris tenang `Jeda N mnt` dengan aksi `Ubah` (Edit Lama Jeda). Tepat setelah blok yang dinaikkan, labelnya `Jeda aman N mnt` dengan aksi `Kembalikan`.
+3. **Waktu luang** bila `celah − jeda ≥ 10 menit`. Kartu dashed menampilkan `Waktu luang <celah − jeda>` dan `Ada jeda panjang sebelum <blok berikutnya>`, tanpa teks "Jeda transisi".
+
+**Naikkan jadwal** memindahkan rantai blok fleksibel tepat setelah waktu luang: rutinitas otomatis (bukan jam terkunci, belum selesai) dan sesi fokus `PENDING`, berurutan sampai blok Jadwal Tetap, Acara, atau urusan mendadak berikutnya. Semua blok rantai maju sejauh `delta = awalBlokPertama − max(akhirSebelumnya + jeda, sekarang dibulatkan ke 5 menit pada hari ini)`. Aksi tersedia hanya untuk hari ini dan tanggal mendatang dan bila `delta ≥ 10`.
+
+1. Rutinitas mendapat `raisedRoutines[id] = awal − delta`. `placeRoutines` menempatkan rutinitas yang dinaikkan setelah rutinitas berjam terkunci dan sebelum rutinitas lain, pada celah pertama mulai menit itu sampai 23:00 dengan jeda penuh. Jam terkunci mengabaikan `raisedRoutines`.
+2. Tugas yang ditahan Geser (`taskNotBefore` lebih lambat) mendapat `taskNotBefore = awal hari + (awal − delta)`, dan nilai lamanya disimpan di `raisedTasks[id]`. Tugas tanpa Geser sudah ditempatkan sedini mungkin dan ikut bergeser saat replan.
+3. **Kembalikan** menghapus `raisedRoutines` rantai itu dan memulihkan `taskNotBefore` dari `raisedTasks`. **Susun Ulang Otomatis** membuat penyesuaian baru, dan tanggal lain punya penyesuaian sendiri, sehingga kenaikan otomatis hilang di kedua kasus. Jadwal Tetap dan Acara tidak pernah bergeser.
+
 ## Smart Shift dan Dynamic Reschedule
 
 ```text

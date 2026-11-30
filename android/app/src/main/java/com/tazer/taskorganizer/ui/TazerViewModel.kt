@@ -1009,6 +1009,28 @@ class TazerViewModel internal constructor(
         it.copy(doneRoutines = if (done) it.doneRoutines + id else it.doneRoutines - id)
     }
 
+    /** Naikkan jadwal (v2.0.1): moves the flexible chain after a free gap of [epochDay] earlier; fixed and events stay. */
+    fun raiseSchedule(epochDay: Long, plan: com.tazer.taskorganizer.domain.RaisePlan) {
+        val dayStart = LocalDate.ofEpochDay(epochDay).atStartOfDay(currentZone()).toInstant().toEpochMilli()
+        updateDay(epochDay) { com.tazer.taskorganizer.domain.TimelineGaps.apply(it, plan, dayStart) }
+        showMessage("Jadwal dinaikkan ke ${formatMinute(plan.newStart)}.")
+    }
+
+    /** Kembalikan: undoes Naikkan jadwal for these routines and tasks of [epochDay]. */
+    fun restoreRaised(epochDay: Long, routineIds: Set<String>, taskIds: Set<String>) {
+        updateDay(epochDay) { com.tazer.taskorganizer.domain.TimelineGaps.restore(it, routineIds, taskIds) }
+        showMessage("Jadwal dikembalikan.")
+    }
+
+    /** `+ Kustom (isi sendiri)... → Pakai`: keeps the new category for the next forms and sessions. */
+    fun addCustomCategory(name: String) {
+        val uid = _state.value.uid ?: return
+        val store = planner ?: return
+        val next = com.tazer.taskorganizer.domain.FormChoices.withCustomCategory(store.categories(uid), name) ?: return
+        store.saveCategories(uid, next)
+        publishPlanner(uid)
+    }
+
     fun saveReminders(settings: ReminderSettings) {
         val store = planner ?: return
         store.saveReminders(settings)

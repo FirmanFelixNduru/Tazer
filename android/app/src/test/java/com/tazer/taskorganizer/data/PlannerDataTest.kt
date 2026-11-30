@@ -34,7 +34,7 @@ class PlannerDataTest {
         val day = DayAdjustments(
             urgent = MinuteBlock(900, 1000), light = true, earliestMinute = 900, skippedRoutines = setOf("a"),
             extraRoutines = setOf("b"), routineNotBefore = mapOf("c" to 1100), taskNotBefore = mapOf("t" to 1_796_000_000_000),
-            doneRoutines = setOf("d"),
+            doneRoutines = setOf("d"), raisedRoutines = mapOf("gym" to 950), raisedTasks = mapOf("t" to 1_796_000_900_000),
         )
         assertEquals(day, PlannerPreferences.decodeDay(JSONObject(PlannerPreferences.encodeDay(day).toString())))
         assertEquals(DayAdjustments(), PlannerPreferences.decodeDay(JSONObject("{}")))

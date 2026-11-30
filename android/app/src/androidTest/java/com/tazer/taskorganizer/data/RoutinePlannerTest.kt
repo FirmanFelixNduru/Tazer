@@ -113,4 +113,33 @@ class RoutinePlannerTest {
             context.deleteDatabase(name)
         }
     }
+
+    /** v2.0.1: + Kustom categories, custom reminder minutes and a Naikkan jadwal survive a fresh preferences instance. */
+    @Test
+    fun customDropdownValuesAndRaisedScheduleSurviveRestart() {
+        val original = preferences.reminders()
+        try {
+            val categories = requireNotNull(com.tazer.taskorganizer.domain.FormChoices.withCustomCategory(preferences.categories(uid), "Musik"))
+            assertTrue(preferences.saveCategories(uid, categories))
+            assertTrue(preferences.saveReminders(original.copy(enabled = true, leadMinutes = 25, intervalMinutes = 7)))
+            val today = LocalDate.now(zone).toEpochDay()
+            val raised = DayAdjustments(raisedRoutines = mapOf("gym" to 950), raisedTasks = mapOf("makalah" to 1_796_000_000_000))
+            assertTrue(preferences.saveDay(uid, today, raised))
+
+            val reopened = PlannerPreferences(context)
+            assertTrue("Musik" in reopened.categories(uid))
+            assertEquals(null, com.tazer.taskorganizer.domain.FormChoices.withCustomCategory(reopened.categories(uid), "musik"))
+            assertEquals(25, reopened.reminders().leadMinutes)
+            assertEquals(7, reopened.reminders().intervalMinutes)
+            assertEquals(raised, reopened.day(uid, today))
+            assertEquals(raised, reopened.snapshot(uid, today).day(today))
+            // Susun Ulang Otomatis writes a fresh adjustment, so the raise is gone.
+            assertTrue(reopened.saveDay(uid, today, DayAdjustments(earliestMinute = 600)))
+            assertTrue(PlannerPreferences(context).day(uid, today).raisedRoutines.isEmpty())
+        } finally {
+            preferences.saveCategories(uid, emptyList())
+            preferences.saveDay(uid, LocalDate.now(zone).toEpochDay(), DayAdjustments())
+            preferences.saveReminders(original)
+        }
+    }
 }

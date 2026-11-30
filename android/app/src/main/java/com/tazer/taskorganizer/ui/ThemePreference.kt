@@ -23,6 +23,7 @@ import android.content.Context
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -34,6 +35,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 
@@ -101,36 +103,46 @@ internal fun ThemeSystemBars(dark: Boolean) {
 @Composable
 internal fun ThemeSetting(
     theme: TazerThemeMode, setTheme: (TazerThemeMode) -> Unit, accent: TazerAccent = TazerAccent.BLUE,
-    setAccent: (TazerAccent) -> Unit = {},
+    setAccent: (TazerAccent) -> Unit = {}, compact: Boolean = false,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text("Tema", style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
+        if (compact) Text("Tema", style = MaterialTheme.typography.labelLarge, color = neu().muted)
+        else Text("Tema", style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
         val modes = TazerThemeMode.entries
         NeuSegmented(modes.map { it.label }, modes.indexOf(theme), { setTheme(modes[it]) }, Modifier.padding(top = 6.dp))
-        Text("Warna aksen", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 14.dp))
-        FlowRow(
+        Text("Warna aksen", style = if (compact) MaterialTheme.typography.labelLarge else MaterialTheme.typography.titleMedium,
+            color = if (compact) neu().muted else Color.Unspecified, modifier = Modifier.padding(top = 14.dp))
+        val dark = LocalTazerDark.current
+        // Compact (Pengaturan group): all six swatches on one row.
+        if (compact) Row(Modifier.fillMaxWidth().padding(top = 6.dp).selectableGroup()) {
+            TazerAccent.entries.forEach { option ->
+                AccentSwatch(option, option == accent, dark, Modifier.weight(1f), 36.dp) { setAccent(option) }
+            }
+        } else FlowRow(
             Modifier.fillMaxWidth().padding(top = 6.dp).selectableGroup(),
             horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            val dark = LocalTazerDark.current
-            TazerAccent.entries.forEach { option -> AccentSwatch(option, option == accent, dark) { setAccent(option) } }
+            TazerAccent.entries.forEach { option -> AccentSwatch(option, option == accent, dark, Modifier.width(64.dp)) { setAccent(option) } }
         }
     }
 }
 
 /** Raised swatch with the accent fill and its name; the chosen one gets a check and a 2 dp ink ring. */
 @Composable
-private fun AccentSwatch(accent: TazerAccent, selected: Boolean, dark: Boolean, choose: () -> Unit) {
+private fun AccentSwatch(
+    accent: TazerAccent, selected: Boolean, dark: Boolean, modifier: Modifier = Modifier, circle: Dp = 44.dp,
+    choose: () -> Unit,
+) {
     val neu = neu()
     val fill = if (dark) accent.darkFill else accent.light
     Column(
-        Modifier.width(64.dp).clip(RoundedCornerShape(16.dp))
+        modifier.clip(RoundedCornerShape(16.dp))
             .selectable(selected, role = Role.RadioButton, onClick = choose)
             .semantics { contentDescription = "Warna aksen ${accent.label}" }.padding(vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(
-            Modifier.size(44.dp).neumorphicRaised(neu, 22.dp, 3.dp, fill).background(fill, CircleShape)
+            Modifier.size(circle).neumorphicRaised(neu, circle / 2, 3.dp, fill).background(fill, CircleShape)
                 .border(if (selected) 3.dp else 1.dp, if (selected) neu.ink else neu.outline, CircleShape),
             contentAlignment = Alignment.Center,
         ) { if (selected) CompositionLocalProvider(LocalContentColor provides Color.White) { TazerIcon(TazerGlyph.Check) } }

@@ -1,6 +1,7 @@
 package com.tazer.taskorganizer.ui
 
 import androidx.compose.material3.FilterChip
+import com.tazer.taskorganizer.domain.FormChoices
 import com.tazer.taskorganizer.domain.TaskFacts
 import androidx.compose.foundation.BorderStroke
 import android.content.ActivityNotFoundException
@@ -293,7 +294,7 @@ internal fun TaskEditor(
     val deadline = if (unchangedDeadline) requireNotNull(task).deadlineAt
         else day.atTime(minute / 60, minute % 60).atZone(zone).toInstant().toEpochMilli()
     val difficultyValue = difficulty.toIntOrNull()?.takeIf { it in 1..5 }
-    val minutesValue = minutes.toIntOrNull()?.takeIf { it in 1..10080 }
+    val minutesValue = FormChoices.parseMinutes(minutes, FormChoices.TASK_MINUTES_RANGE)
     val editable = analysisMode == null && !scanning && !busy
     val validText = title.trim().length in 1..120 && course.trim().length in 1..120 && description.length <= 4000
     val analyze: (AnalyzerMode) -> Unit = { mode ->
@@ -373,12 +374,7 @@ internal fun TaskEditor(
             ImportPackageButton(editable, model)
         }
         OutlinedTextField(title, { title = it }, label = { Text("Judul") }, singleLine = true, enabled = editable, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(course, { course = it }, label = { Text("Kategori") }, singleLine = true, enabled = editable, modifier = Modifier.fillMaxWidth())
-        if (categories.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            categories.take(10).forEach { option ->
-                FilterChip(course == option, { course = option }, label = { Text(option) }, enabled = editable, colors = accentChipColors())
-            }
-        }
+        CategoryDropdown(course, categories, editable, model) { course = it }
         OutlinedTextField(description, { description = it }, label = { Text("Deskripsi") }, minLines = 3, enabled = editable, modifier = Modifier.fillMaxWidth())
         Text("Deadline", style = MaterialTheme.typography.titleSmall)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -406,16 +402,12 @@ internal fun TaskEditor(
             keyboardOptions = NumberKeyboard, enabled = editable, modifier = Modifier.fillMaxWidth(),
         )
         val percent = calibrationPercent
-        OutlinedTextField(
-            minutes, {
-                minutes = it
-                calibrationPercent = null
-            }, label = { Text(if (task == null) "Estimasi (menit)" else "Sisa kerja (menit)") },
-            supportingText = if (percent != null) {
-                { Text("Faktor riwayat $percent% · Estimasi dasar $baselineMinutes menit") }
-            } else null,
-            singleLine = true, keyboardOptions = NumberKeyboard, enabled = editable, modifier = Modifier.fillMaxWidth(),
-        )
+        DurationDropdown(minutes, FormChoices.TASK_MINUTES_RANGE, editable, if (task == null) "Estimasi durasi" else "Sisa kerja") {
+            minutes = it
+            calibrationPercent = null
+        }
+        if (percent != null) Text("Faktor riwayat $percent% · Estimasi dasar $baselineMinutes menit",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (model.subtasksAvailable) {
             SubtaskEditor(
                 items = checklist,

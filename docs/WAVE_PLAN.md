@@ -94,6 +94,12 @@ Tempel awalan itu sebelum instruksi peran. Lead memakai model yang ditetapkan pa
 2. JVM menguji planner 4 lapisan (konflik, prioritas, jeda, jam terkunci vs otomatis, tiga mode Atur Ulang, Geser, < 50 ms), backup rutinitas, kontras enam aksen, interval pengingat, dan pemetaan channel. Instrumented di HP `f27c063e` menguji migrasi v5→v6, repository rutinitas, task layer di sekitar rutinitas, channel bunyi, dan regresi UI; paket `.debug` dan `.debug.test` dihapus setelahnya.
 3. Build APK signed 2.0.0 kode 17 dengan keystore yang sama, `apksigner verify`, lint debug/release 0 error, dan secret scan riwayat Git serta APK. Uji upgrade in-place 1.9.1 → 2.0.0 hanya dengan `install -r`, ambil screenshot komposit (Light, Dark, Oranye, Hijau, FAB, Edit Jeda, Edit Rutinitas, Atur Ulang, Notifikasi), lalu publikasikan rilis.
 
+## Gate rilis 2.0.1
+
+1. Terapkan lima perbaikan UX dari mockup yang disetujui owner: satu pintu `+` jadwal di Hari Ini (Kalender tanpa FAB), form Dropdown + Kustom, `Waktu luang` dengan Naikkan jadwal/Kembalikan, Pengaturan lima grup accordion, dan bar Kalender terpadu dengan titik serta mode Agenda ([scheduler](SCHEDULER_SPEC.md#waktu-luang-dan-naikkan-jadwal-v201), [kontrak](DATA_AND_API_CONTRACT.md#preferensi-lokal-v200), [UI](UI_NEUMORPHIC_SPEC.md#perbaikan-ux-v201)). Room, backend, dan `tazer-db` tidak berubah.
+2. JVM menguji klasifikasi Jeda/Waktu luang, Naikkan jadwal dan Kembalikan (rutinitas, tugas Geser, blok keras tetap), pilihan dropdown dan kategori kustom, serta grid dan urutan Agenda kalender. Instrumented di HP `f27c063e` menguji persistensi nilai kustom dan kenaikan, alur `+` Hari Ini, Kalender tanpa FAB, grup Pengaturan, dan regresi UI; paket `.debug` dan `.debug.test` dihapus setelahnya.
+3. Build APK signed 2.0.1 kode 18 dengan keystore yang sama, `apksigner verify`, lint debug/release 0 error, dan secret scan. Uji upgrade in-place 2.0.0 → 2.0.1 hanya dengan `install -r`, ambil screenshot komposit Light dan Dark untuk kelima perbaikan, lalu publikasikan rilis.
+
 ## Template handoff
 
 1. **Wave [N] — Langkah [X] dari [Y] (~[Z] menit).** [Aksi atau hasil inti, model dan effort aktual.]

@@ -2,6 +2,7 @@ package com.tazer.taskorganizer.ui
 
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.draw.rotate
@@ -318,18 +319,12 @@ private fun WorkspaceScreen(
         },
         floatingActionButton = {
             // One + per tab, bottom-right above the bottom bar (and above the Floating Timer Deck, which lives in it).
-            if (!inFocus && !editing && !onPage && section != SettingsSection && section != 4) {
-                val options = when (section) {
-                    1 -> listOf(
-                        AddOption("Jadwal Rutinitas", TazerGlyph.Timeline) { openRoutines(null) },
-                        AddOption("Acara", TazerGlyph.Calendar) { openEvents(null) },
-                    )
-                    2 -> listOf(
-                        AddOption("Tambah Acara", TazerGlyph.Calendar) { openEvents(null) },
-                        AddOption("Jadwal Tetap", TazerGlyph.Timeline) { page = "fixed" },
-                    )
-                    else -> emptyList()
-                }
+            if (!inFocus && !editing && !onPage && (section == 0 || section == 1)) {
+                val options = if (section == 1) listOf(
+                    AddOption("Jadwal Rutinitas", TazerGlyph.Routine, "Gym, belajar, kebiasaan fleksibel") { openRoutines(null) },
+                    AddOption("Acara", TazerGlyph.Calendar, "Acara tunggal / multi-hari") { openEvents(null) },
+                    AddOption("Jadwal Tetap", TazerGlyph.Timeline, "Kuliah/kerja (Manual, .ics, .csv, .xlsx, Foto)") { page = "fixed" },
+                ) else emptyList()
                 AddFab(
                     expanded = addMenu, options = options, enabled = !state.busy,
                     description = if (section == 0) "Tambah tugas" else "Tambah ke jadwal",
@@ -366,7 +361,9 @@ private fun WorkspaceScreen(
                         workspace, state, zone, viewDay?.let(java.time.LocalDate::parse) ?: localDate(state.now, zone),
                         { viewDay = it.toString() }, model, model::openFocus, openRoutines, model.focus.focusSettings().preset,
                     )
-                    2 -> sectionState.SaveableStateProvider("calendar") { CalendarScreen(workspace, state, zone, model, openEvents) }
+                    2 -> sectionState.SaveableStateProvider("calendar") {
+                        CalendarScreen(workspace, state, zone, model, openEvents) { date -> viewDay = date.toString(); section = 1 }
+                    }
                     3 -> SettingsScreen(workspace, state, model, theme, setTheme, accent, setAccent, permissionRefresh, requestNotifications) {
                         permissionDialog = true
                     }
@@ -429,7 +426,7 @@ internal fun TimerIconButton(label: String, onClick: () -> Unit) {
 }
 
 internal enum class TazerGlyph { Tasks, Timeline, Calendar, Settings, Statistics, Timer, Previous, Next, Down, Edit, Delete, Check, Add, Camera, Image, Search, Share, CsvFile, ExcelFile,
-    Moon, Sun, Mail, Lock, Eye, EyeOff, ArrowRight, Google, Gear, Back, FilterList, Refresh, Play, Today }
+    Moon, Sun, Mail, Lock, Eye, EyeOff, ArrowRight, Google, Gear, Back, FilterList, Refresh, Play, Today, Palette, Bell, Cloud, Info, Routine }
 
 @Composable
 internal fun TazerIcon(glyph: TazerGlyph, description: String? = null) {
@@ -446,6 +443,50 @@ internal fun TazerIcon(glyph: TazerGlyph, description: String? = null) {
             drawLine(ink, point(x1, y1), point(x2, y2), strokeWidth = 1.8.dp.toPx(), cap = StrokeCap.Round)
         }
         when (glyph) {
+            TazerGlyph.Palette -> {
+                // Painter's palette: an open ring with three paint dots.
+                drawArc(ink, 40f, 290f, false, point(.14f, .16f), Size(size.width * .72f, size.height * .68f),
+                    style = Stroke(1.8.dp.toPx(), cap = StrokeCap.Round))
+                listOf(.36f to .34f, .58f to .30f, .32f to .56f).forEach { (x, y) -> drawCircle(ink, 1.9.dp.toPx(), point(x, y)) }
+                drawCircle(ink, 2.6.dp.toPx(), point(.64f, .62f), style = Stroke(1.6.dp.toPx()))
+            }
+            TazerGlyph.Bell -> {
+                val w = size.width
+                val h = size.height
+                drawPath(Path().apply {
+                    moveTo(w * .22f, h * .70f)
+                    lineTo(w * .28f, h * .60f)
+                    lineTo(w * .28f, h * .42f)
+                    quadraticTo(w * .30f, h * .18f, w * .5f, h * .17f)
+                    quadraticTo(w * .70f, h * .18f, w * .72f, h * .42f)
+                    lineTo(w * .72f, h * .60f)
+                    lineTo(w * .78f, h * .70f)
+                    close()
+                }, ink, style = Stroke(1.8.dp.toPx(), join = StrokeJoin.Round))
+                line(.44f, .80f, .56f, .80f)
+            }
+            TazerGlyph.Cloud -> {
+                val stroke = Stroke(1.8.dp.toPx(), cap = StrokeCap.Round)
+                drawArc(ink, 90f, 180f, false, point(.12f, .44f), Size(size.width * .24f, size.height * .28f), style = stroke)
+                drawArc(ink, 180f, 150f, false, point(.26f, .26f), Size(size.width * .34f, size.height * .36f), style = stroke)
+                drawArc(ink, 230f, 220f, false, point(.50f, .34f), Size(size.width * .36f, size.height * .38f), style = stroke)
+                line(.24f, .72f, .70f, .72f)
+            }
+            TazerGlyph.Info -> {
+                drawCircle(ink, size.width * .36f, point(.5f, .5f), style = Stroke(1.8.dp.toPx()))
+                drawCircle(ink, 1.5.dp.toPx(), point(.5f, .32f))
+                line(.5f, .45f, .5f, .70f)
+            }
+            TazerGlyph.Routine -> {
+                // Repeat arrows: two arcs chasing each other.
+                val stroke = Stroke(1.8.dp.toPx(), cap = StrokeCap.Round)
+                drawArc(ink, 200f, 140f, false, point(.18f, .18f), Size(size.width * .64f, size.height * .64f), style = stroke)
+                drawArc(ink, 20f, 140f, false, point(.18f, .18f), Size(size.width * .64f, size.height * .64f), style = stroke)
+                line(.78f, .36f, .80f, .50f)
+                line(.80f, .50f, .67f, .45f)
+                line(.22f, .64f, .20f, .50f)
+                line(.20f, .50f, .33f, .55f)
+            }
             TazerGlyph.Refresh -> {
                 // Open circular arrow (↻) with its head at the top right.
                 drawArc(ink, -60f, 290f, false, point(.20f, .20f), Size(size.width * .60f, size.height * .60f),
@@ -676,28 +717,45 @@ internal fun TazerIcon(glyph: TazerGlyph, description: String? = null) {
 
 internal val NumberKeyboard = KeyboardOptions(keyboardType = KeyboardType.Number)
 
-internal data class AddOption(val label: String, val glyph: TazerGlyph, val open: () -> Unit)
+internal data class AddOption(val label: String, val glyph: TazerGlyph, val detail: String? = null, val open: () -> Unit)
 
 /**
  * The floating + (v2.0.0): an accent squircle with a white glyph that turns into × while its menu is open. With
  * options it lifts a column of raised pills above itself; without options it opens the form directly.
  */
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 internal fun AddFab(
     expanded: Boolean, options: List<AddOption>, enabled: Boolean, description: String, toggle: () -> Unit, close: () -> Unit,
 ) {
     val neu = neu()
     val rotation by animateFloatAsState(if (expanded) 45f else 0f, label = "fab-rotation")
-    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        if (expanded) options.forEach { option ->
-            NeuCard(
-                Modifier.heightIn(min = 52.dp).semantics { contentDescription = option.label }, radius = 26.dp,
-                onClick = { close(); option.open() },
-            ) {
-                Row(Modifier.padding(horizontal = 18.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    CompositionLocalProvider(LocalContentColor provides neu.accent) { TazerIcon(option.glyph) }
-                    Text(option.label, style = MaterialTheme.typography.titleSmall, color = neu.ink)
+    Column(Modifier.semantics { testTagsAsResourceId = true }, horizontalAlignment = Alignment.End,
+        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        // One raised menu card that pops up above the +, headed TAMBAH JADWAL (v2.0.1).
+        if (expanded && options.isNotEmpty()) NeuCard(Modifier.widthIn(max = 300.dp).testTag("add-menu"), radius = 20.dp) {
+            Column(Modifier.padding(6.dp)) {
+                Text("TAMBAH JADWAL", Modifier.padding(start = 10.dp, top = 6.dp, bottom = 4.dp),
+                    style = MaterialTheme.typography.labelMedium.copy(letterSpacing = androidx.compose.ui.unit.TextUnit(0.06f, androidx.compose.ui.unit.TextUnitType.Em)),
+                    color = neu.muted)
+                options.forEach { option ->
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).heightIn(min = 56.dp)
+                            .clickable(role = Role.Button) { close(); option.open() }
+                            .semantics(mergeDescendants = true) { contentDescription = option.label }
+                            .testTag("add-option-${option.label}")
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Box(Modifier.size(40.dp).background(MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(12.dp)),
+                            contentAlignment = Alignment.Center) {
+                            CompositionLocalProvider(LocalContentColor provides neu.accent) { TazerIcon(option.glyph) }
+                        }
+                        Column {
+                            Text(option.label, style = MaterialTheme.typography.titleSmall, color = neu.ink)
+                            option.detail?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = neu.muted) }
+                        }
+                    }
                 }
             }
         }

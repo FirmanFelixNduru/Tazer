@@ -77,11 +77,17 @@ data class DayAdjustments(
     /** Geser for a task: its focus work on this date starts no earlier than this instant. */
     val taskNotBefore: Map<String, Long> = emptyMap(),
     val doneRoutines: Set<String> = emptySet(),
+    /** Naikkan jadwal (v2.0.1): flexible routines pulled into the free time before them, as id → new start minute. */
+    val raisedRoutines: Map<String, Int> = emptyMap(),
+    /** Naikkan jadwal for focus work held back by Geser: task id → its previous not-before instant, for Kembalikan. */
+    val raisedTasks: Map<String, Long> = emptyMap(),
 ) {
     val isEmpty get() = this == DayAdjustments()
 }
 
-data class PlacedRoutine(val routine: RoutineSpec, val block: MinuteBlock, val pinned: Boolean, val displaced: Boolean)
+data class PlacedRoutine(
+    val routine: RoutineSpec, val block: MinuteBlock, val pinned: Boolean, val displaced: Boolean, val raised: Boolean = false,
+)
 
 data class RoutineDay(
     val placed: List<PlacedRoutine>,
@@ -150,6 +156,7 @@ object DailyPlanner {
         val deferred = if (adjustments.light) today.filter { !it.critical && it.id !in adjustments.doneRoutines } else emptyList()
         val ordered = (today - deferred.toSet()).sortedWith(
             compareByDescending<RoutineSpec> { it.fixedStartMinute != null }
+                .thenByDescending { it.id in adjustments.raisedRoutines }
                 .thenByDescending { it.priority }
                 .thenBy { it.part.ordinal }
                 .thenBy { it.fixedStartMinute ?: 0 }
@@ -163,7 +170,10 @@ object DailyPlanner {
             val duration = routine.durationMinutes.coerceIn(RoutineSpec.DURATION_RANGE)
             val shifted = adjustments.routineNotBefore[routine.id] ?: 0
             val pinned = routine.fixedStartMinute
-            val block = if (pinned != null) {
+            // Naikkan jadwal: a raised routine takes its new start (or the first fit after it) before any other rule.
+            val raised = adjustments.raisedRoutines[routine.id]?.takeIf { pinned == null }
+                ?.let { fitBlock(it.coerceIn(0, DAY_END), DayPart.NIGHT.endMinute, duration, occupied, buffer) }
+            val block = raised ?: if (pinned != null) {
                 val desired = maxOf(pinned, shifted)
                 val exact = MinuteBlock(desired, desired + duration)
                 if (exact.end <= DAY_END && fits(exact, occupied, buffer)) exact
@@ -178,7 +188,7 @@ object DailyPlanner {
                 unplaced += routine
             } else {
                 occupied += block
-                placed += PlacedRoutine(routine, block, pinned != null, pinned != null && block.start != pinned)
+                placed += PlacedRoutine(routine, block, pinned != null, pinned != null && block.start != pinned, raised != null)
             }
         }
         return RoutineDay(placed.sortedWith(compareBy({ it.block.start }, { it.routine.id })), unplaced, deferred)
