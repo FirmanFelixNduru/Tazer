@@ -1,5 +1,7 @@
 package com.tazer.taskorganizer.domain
 
+import java.time.LocalDate
+
 /** How the Hari Ini timeline shows the space between two blocks (v2.0.1). */
 enum class GapKind {
     /** The next block starts before the previous one ends. */
@@ -49,8 +51,19 @@ object TimelineGaps {
     fun freeMinutes(gapMinutes: Int, jedaMinutes: Int) = (gapMinutes - jedaMinutes.coerceAtLeast(0)).coerceAtLeast(0)
 
     /**
+     * The earliest start Naikkan jadwal may use on [day] (v2.0.3): 0 on a later date, the current minute
+     * [nowMinute] (floored, never rounded up) today, and null on a past date where every gap is over.
+     */
+    fun earliestMinute(day: LocalDate, today: LocalDate, nowMinute: Int): Int? = when {
+        day < today -> null
+        day == today -> nowMinute.coerceIn(0, 1440)
+        else -> 0
+    }
+
+    /**
      * The slot a raise would fill in the gap [gapStart, gapEnd): it starts at `gapStart + buffer`, or at
-     * [earliestMinute] (now on today) when that is later. Null when nothing usable is left (`usable <= 0`).
+     * [earliestMinute] (now on today) when that is later, so a raise inside a running gap starts now. Null when
+     * nothing usable is left (`usable <= 0`): on today that is exactly when now has reached [gapEnd].
      */
     fun slot(gapStart: Int, gapEnd: Int, bufferMinutes: Int, earliestMinute: Int = 0): FreeSlot? {
         val target = maxOf(gapStart + bufferMinutes.coerceAtLeast(0), earliestMinute)
@@ -66,6 +79,27 @@ object TimelineGaps {
         .filter { it.startMinute >= slot.gapEnd }
         .sortedWith(compareBy({ it.startMinute }, { !it.routine }, { it.id }))
         .distinctBy { it.routine to it.id }
+
+    /**
+     * `↑ Naikkan jadwal?` for the gap [gapStart, gapEnd) (v2.0.3): the slot and its candidates, or null when the
+     * button is hidden. [earliestMinute] comes from [earliestMinute]: null on a past date; on today the button
+     * stays while now is inside the gap, however little is left, and goes once now reaches [gapEnd].
+     */
+    fun offer(
+        gapStart: Int, gapEnd: Int, bufferMinutes: Int, earliestMinute: Int?, blocks: List<FlexibleBlock>,
+    ): Pair<FreeSlot, List<FlexibleBlock>>? {
+        if (earliestMinute == null) return null
+        val slot = slot(gapStart, gapEnd, bufferMinutes, earliestMinute) ?: return null
+        return candidates(slot, blocks).takeIf { it.isNotEmpty() }?.let { slot to it }
+    }
+
+    /**
+     * Free time left in a running gap (v2.0.3): `gapEnd - max(gapStart + buffer, now)` while [nowMinute] is inside
+     * [gapStart, gapEnd), for `Sisa X mnt` on the card; null before the gap starts, after it ends, or off today.
+     */
+    fun remaining(gapStart: Int, gapEnd: Int, bufferMinutes: Int, nowMinute: Int?): Int? =
+        if (nowMinute == null || nowMinute < gapStart || nowMinute >= gapEnd) null
+        else (gapEnd - maxOf(gapStart + bufferMinutes.coerceAtLeast(0), nowMinute)).coerceAtLeast(0)
 
     /** Minutes by which [durationMinutes] overflows [slot]; 0 means `✓ Muat`. */
     fun overBy(slot: FreeSlot, durationMinutes: Int) = (durationMinutes - slot.usable).coerceAtLeast(0)

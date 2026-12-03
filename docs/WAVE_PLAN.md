@@ -106,6 +106,12 @@ Tempel awalan itu sebelum instruksi peran. Lead memakai model yang ditetapkan pa
 2. JVM menguji slot dan kandidat sebelum Jadwal Tetap/Acara, Muat/Lebih, penempatan dengan overflow dan Kembalikan, Never, pengulangan melewati `start`, batas pengaman, dan penghentian oleh Mulai Sesi/Selesai. Instrumented di HP `f27c063e` menguji persistensi Never dan `startedRoutines`, aksi Mulai Sesi, dan regresi UI; paket `.debug` dan `.debug.test` dihapus setelahnya.
 3. Build APK signed 2.0.2 kode 19 dengan keystore yang sama, `apksigner verify`, lint debug/release 0 error, dan secret scan. Uji upgrade in-place 2.0.1 → 2.0.2 hanya dengan `install -r`, ambil screenshot komposit Light dan Dark, lalu publikasikan rilis.
 
+## Gate rilis 2.0.3
+
+1. `↑ Naikkan jadwal?` tetap tampil selama sekarang di dalam Waktu luang hari ini dan hilang tepat saat sekarang mencapai akhir celah; kartu berjalan menampilkan `Sisa X mnt`, dan kenaikan di tengah celah dimulai dari sekarang ([scheduler](SCHEDULER_SPEC.md#waktu-luang-yang-sedang-berlangsung-v203)). Room, backend, dan `tazer-db` tidak berubah.
+2. JVM menguji sebelum celah, di tengah celah sebelum dan sesudah jeda, sisa tipis dengan peringatan overflow, tepat/lewat akhir celah, serta tanggal mendatang dan lampau. Instrumented di HP `f27c063e` menguji celah berjalan (tombol, `Sisa`, Ya, Kembalikan) dan celah yang sudah lewat (tanpa tombol); paket `.debug` dan `.debug.test` dihapus setelahnya.
+3. Build APK signed 2.0.3 kode 20 dengan keystore yang sama, `apksigner verify`, lint debug/release 0 error, dan secret scan. Uji upgrade in-place 2.0.2 → 2.0.3 hanya dengan `install -r`, ambil screenshot komposit Light dan Dark, lalu publikasikan rilis.
+
 ## Template handoff
 
 1. **Wave [N] — Langkah [X] dari [Y] (~[Z] menit).** [Aksi atau hasil inti, model dan effort aktual.]

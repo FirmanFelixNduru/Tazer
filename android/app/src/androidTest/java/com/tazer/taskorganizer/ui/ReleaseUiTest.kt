@@ -828,6 +828,93 @@ class ReleaseUiTest {
         }
     }
 
+    /**
+     * v2.0.3: on today a running Waktu luang keeps `↑ Naikkan jadwal?` with `Sisa X mnt`, the raise starts now and
+     * Kembalikan undoes it, while a Waktu luang that already ended shows no button. Light and Dark screenshots go
+     * to the debug app's files dir (`v203/`) for the release composite.
+     */
+    @Test
+    fun runningFreeTimeKeepsNaikkanJadwalAndEndedFreeTimeDropsItInLightAndDark() = runBlocking {
+        val database = TazerDatabase.getInstance(context)
+        val tasks = TaskRepository(database)
+        val routines = com.tazer.taskorganizer.data.RoutineRepository(database)
+        val preferences = com.tazer.taskorganizer.data.PlannerPreferences(context)
+        val theme = ThemePreference(context)
+        val originalMode = theme.read()
+        val shots = File(context.getExternalFilesDir(null), "v203").apply { mkdirs() }
+        fun shot(name: String) {
+            automation.waitForIdle(400, 5_000)
+            SystemClock.sleep(500)
+            val bitmap = requireNotNull(automation.takeScreenshot())
+            try { FileOutputStream(File(shots, "$name.png")).use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) } } finally { bitmap.recycle() }
+        }
+        val fixedIds = mutableListOf<String>()
+        val routineIds = mutableListOf<String>()
+        var today: LocalDate? = null
+        try {
+            for ((pass, mode) in listOf("light" to TazerThemeMode.LIGHT, "dark" to TazerThemeMode.DARK)) {
+                theme.save(mode)
+                launch()
+                if (today == null) {
+                    val zone = ZoneId.of(requireNotNull(tasks.observeProfile(UID).first()).zoneId)
+                    val now = java.time.ZonedDateTime.now(zone)
+                    val n = now.hour * 60 + now.minute
+                    // The raised routine must still fit before 23:00 and the ended gap needs room after 05:00.
+                    assumeTrue("Needs 06:30–21:30 local time, now $now", n in 6 * 60 + 30..21 * 60 + 30)
+                    assumeTrue(preferences.bufferMinutes(UID) <= 15)
+                    today = now.toLocalDate()
+                    val dow = now.dayOfWeek.value
+                    // Ended gap n-70..n-40 (Waktu luang 20 m), running gap n-15..n+20 (Waktu luang 25 m).
+                    for ((label, start, end) in listOf(Triple("Kuliah Pagi", 5 * 60, n - 70), Triple("Rapat Himpunan", n - 40, n - 15),
+                        Triple("Praktikum Sore", n + 20, n + 30))) {
+                        fixedIds += tasks.addFixedSchedule(UID, label, com.tazer.taskorganizer.data.FixedScheduleKind.ROUTINE, dow, start, end).id
+                    }
+                    routineIds += routines.save(UID, null, com.tazer.taskorganizer.data.RoutineDraft("Latihan Presentasi", "Kuliah", 45,
+                        1 shl (dow - 1), com.tazer.taskorganizer.domain.DayPart.NIGHT, null,
+                        com.tazer.taskorganizer.domain.RoutineSpec.PRIORITY_MEDIUM), System.currentTimeMillis())
+                }
+                finish()
+                activity = instrumentation.startActivitySync(Intent(context, MainActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+                openWorkspace("Masuk sebagai demo")
+                waitFor("Hari Ini unavailable") { openTab("Hari Ini") && navigationSelected("Hari Ini") }
+                val raise = waitForNode("Naikkan jadwal? missing in the running Waktu luang") {
+                    find { it.contentDescription?.toString() == "Naikkan jadwal? Waktu luang 25 m" } ?: run { gentleScroll(); null }
+                }
+                assertTrue(nodes { it.text?.toString()?.startsWith("Sisa ") == true && it.text.toString().contains("sebelum Praktikum Sore") }.isNotEmpty())
+                // The ended gap still reads as Waktu luang but offers no raise.
+                waitFor("Ended Waktu luang missing") { findText("Waktu luang 20 m") != null || gentleScroll(upward = true) }
+                assertTrue(find { it.contentDescription?.toString() == "Naikkan jadwal? Waktu luang 20 m" } == null)
+                assertTrue(nodes { it.text?.toString()?.startsWith("Efektif 20 mnt · sebelum Rapat Himpunan") == true }.isNotEmpty())
+                shot("$pass-1-running-and-ended")
+                assertTrue(tapNode(waitForNode("Running raise unavailable") { find { it.contentDescription?.toString() == "Naikkan jadwal? Waktu luang 25 m" } ?: raise }))
+                waitFor("Picker did not open") { findText("Naikkan Jadwal") != null && nodes { it.text?.toString()?.startsWith("⚠ Lebih +") == true }.isNotEmpty() }
+                shot("$pass-2-picker-now")
+                waitFor("Pick unavailable") {
+                    find { it.contentDescription?.toString()?.startsWith("Pilih Latihan Presentasi") == true }?.let(::tapNode) == true
+                }
+                waitFor("Overflow confirm did not open") {
+                    findText("Ingin menaikkan jadwal?") != null && nodes { it.text?.toString()?.startsWith("Durasi jadwal ini (45 menit) melebihi") == true }.isNotEmpty()
+                }
+                shot("$pass-3-confirm-now")
+                waitFor("Ya unavailable") { clickText("Ya") }
+                waitFor("Raised block missing") { findText("Dinaikkan ↑") != null }
+                assertTrue(findText("Kembalikan jadwal yang dinaikkan") != null)
+                waitFor("Snackbar stayed", timeoutMs = 15_000) { nodes { it.text?.toString()?.startsWith("Jadwal dinaikkan ke ") == true }.isEmpty() }
+                shot("$pass-4-raised-now")
+                waitFor("Kembalikan unavailable") { clickText("Kembalikan jadwal yang dinaikkan") }
+                waitFor("Kembalikan did not restore") { findText("Dinaikkan ↑") == null }
+                finish()
+            }
+        } finally {
+            fixedIds.forEach { tasks.deleteFixedSchedule(UID, it) }
+            routineIds.forEach { routines.delete(UID, it) }
+            today?.let { preferences.saveDay(UID, it.toEpochDay(), com.tazer.taskorganizer.domain.DayAdjustments()) }
+            theme.save(originalMode)
+            finish()
+        }
+    }
+
     /** Hari Ini's + is the one door for every schedule type (v2.0.1). */
     private fun openScheduleOption(label: String) {
         // Only Hari Ini carries the schedule +, so it doubles as the tab check.

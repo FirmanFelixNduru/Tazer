@@ -172,11 +172,10 @@ internal fun TodayScreen(
     // Latest end before each row, so a block nested inside a longer one never reads as free time.
     val previousEnds = remember(rows) { rows.runningFold(Long.MIN_VALUE) { end, row -> maxOf(end, row.end) }.drop(1) }
     fun minuteOf(at: Long) = ((at - dayStart) / 60_000).toInt().coerceIn(0, 1440)
-    val earliest = when {
-        day < today -> null
-        day == today -> java.time.Instant.ofEpochMilli(state.now).atZone(zone).let { (it.hour * 60 + it.minute + 4) / 5 * 5 }
-        else -> 0
-    }
+    // v2.0.3: the current minute (floored), refreshed by the ViewModel's minute ticker. A running gap keeps its
+    // `↑ Naikkan jadwal?` until now reaches its end; a raise inside it starts now.
+    val nowMinute = java.time.Instant.ofEpochMilli(state.now).atZone(zone).let { it.hour * 60 + it.minute }
+    val earliest = TimelineGaps.earliestMinute(day, today, nowMinute)
     // Naikkan jadwal (v2.0.2): every flexible block of the date, keyed by "routine:id" / "task:id".
     val flexible = remember(rows) {
         rows.filter { it.raisable }.map { row ->
@@ -187,11 +186,8 @@ internal fun TodayScreen(
     }
     fun keyOf(block: FlexibleBlock) = "${if (block.routine) "routine" else "task"}:${block.id}"
     /** The free slot before row [index] and the flexible blocks that can fill it, or null on a gap with none. */
-    fun raiseSlot(index: Int): Pair<FreeSlot, List<FlexibleBlock>>? {
-        if (earliest == null || index == 0) return null
-        val slot = TimelineGaps.slot(minuteOf(previousEnds[index - 1]), minuteOf(rows[index].start), buffer, earliest) ?: return null
-        return TimelineGaps.candidates(slot, flexible.map { it.first }).takeIf { it.isNotEmpty() }?.let { slot to it }
-    }
+    fun raiseSlot(index: Int): Pair<FreeSlot, List<FlexibleBlock>>? = if (index == 0) null else
+        TimelineGaps.offer(minuteOf(previousEnds[index - 1]), minuteOf(rows[index].start), buffer, earliest, flexible.map { it.first })
     LazyColumn(
         Modifier.fillMaxWidth().testTag("today-timeline"),
         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 120.dp),
@@ -253,7 +249,8 @@ internal fun TodayScreen(
                     model.restoreRaised(day.toEpochDay(), setOfNotNull(row.routine?.routine?.id), setOfNotNull(row.session?.taskId))
                 }) else null
                 if (restore == null && TimelineGaps.kind(gap, jeda) == GapKind.FREE) {
-                    FreeTimeCard(TimelineGaps.freeMinutes(gap, jeda), previousEnd, row.start, row.title, zone,
+                    val left = TimelineGaps.remaining(minuteOf(previousEnd), minuteOf(row.start), buffer, nowMinute.takeIf { day == today })
+                    FreeTimeCard(TimelineGaps.freeMinutes(gap, jeda), left, previousEnd, row.start, row.title, zone,
                         raisable = !state.busy && raiseSlot(index) != null) { raiseAt = row.id; raisePick = null }
                 } else {
                     JedaLine(gap, previousEnd, row.start, zone, restore = restore.takeIf { gap >= 0 }, enabled = !state.busy) { bufferSheet = true }
@@ -402,11 +399,12 @@ private fun JedaLine(gap: Int, from: Long, until: Long, zone: ZoneId, restore: (
 
 /**
  * Real free time (v2.0.1): a dashed accent-soft pill with `Waktu luang <durasi>`, which block comes next, and
- * `↑ Naikkan jadwal?` when a flexible block can move up.
+ * `↑ Naikkan jadwal?` when a flexible block can move up. While the gap is running (v2.0.3) [left] is the free time
+ * still usable from now: `Sisa X mnt · sebelum <blok>`.
  */
 @Composable
 private fun FreeTimeCard(
-    free: Int, from: Long, until: Long, nextTitle: String, zone: ZoneId, raisable: Boolean, raise: () -> Unit,
+    free: Int, left: Int?, from: Long, until: Long, nextTitle: String, zone: ZoneId, raisable: Boolean, raise: () -> Unit,
 ) {
     val neu = neu()
     val colors = MaterialTheme.colorScheme
@@ -420,7 +418,8 @@ private fun FreeTimeCard(
             val text: @Composable (Modifier) -> Unit = { modifier ->
                 Column(modifier.semantics(mergeDescendants = true) { }) {
                     Text(title, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = neu.accent)
-                    Text("Efektif $free mnt · sebelum $nextTitle ${formatTime(until, zone)}", style = MaterialTheme.typography.bodySmall, color = neu.muted,
+                    // v2.0.3: a running gap shows what is left from now (or from the end of the jeda).
+                    Text("${if (left != null) "Sisa $left" else "Efektif $free"} mnt · sebelum $nextTitle ${formatTime(until, zone)}", style = MaterialTheme.typography.bodySmall, color = neu.muted,
                         maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             }

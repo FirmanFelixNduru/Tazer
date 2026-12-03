@@ -104,11 +104,21 @@ Untuk redistribusi, perlakukan menit sesi yang sudah dipesan sebagai tetap. Hitu
 
 Menggantikan rantai v2.0.1. Setiap kartu **Waktu luang** menampilkan `↑ Naikkan jadwal?` tepat bila ada kandidat, apa pun blok sesudah celah (Jadwal Tetap, Acara, Rutinitas, atau Tugas). Akar bug v2.0.1: tombol hanya muncul bila blok tepat sesudah celah fleksibel.
 
-1. **Slot** `TimelineGaps.slot(akhirSebelumnya, awalBerikutnya, jeda, sekarang)`: `target = max(akhirSebelumnya + jeda, sekarang dibulatkan ke 5 menit pada hari ini)`, `usable = awalBerikutnya − target`. Slot ada bila `usable > 0`; tanggal lampau tidak punya slot. Kartu Waktu luang tetap memakai ambang `celah − jeda ≥ 10 menit`, jadi celah 1–9 menit tetap baris `Jeda`.
+1. **Slot** `TimelineGaps.slot(akhirSebelumnya, awalBerikutnya, jeda, sekarang)`: `target = max(akhirSebelumnya + jeda, menit sekarang pada hari ini)`, `usable = awalBerikutnya − target`. Slot ada bila `usable > 0`; tanggal lampau tidak punya slot. Aturan visibilitas v2.0.3 ada di [bagian berikut](#waktu-luang-yang-sedang-berlangsung-v203). Kartu Waktu luang tetap memakai ambang `celah − jeda ≥ 10 menit`, jadi celah 1–9 menit tetap baris `Jeda`.
 2. **Kandidat** `TimelineGaps.candidates`: semua rutinitas otomatis (bukan jam terkunci, belum selesai) dan tugas dengan sesi `PENDING` pada tanggal terpilih yang mulai pada atau setelah akhir celah, satu entri per rutinitas atau tugas, urut waktu.
 3. **Langkah 1** (half-sheet `Naikkan Jadwal`): daftar kandidat dengan badge `✓ Muat` bila `durasi ≤ usable` atau `⚠ Lebih +X mnt` bila `durasi > usable` (`X = durasi − usable`). **Langkah 2** (`Ingin menaikkan jadwal?`): tanggal, `target – target+durasi (durasi menit)`, kotak `Perlu Diperhatikan` netral (muat) atau merah (melebihi, menyebut blok sesudah celah selain kandidat itu), lalu `Tidak` (kembali ke langkah 1) dan `Ya`.
 4. **Ya** memanggil `TimelineGaps.place`: hanya kandidat terpilih yang pindah ke `target`. Rutinitas mendapat `raisedRoutines[id] = target`, dan `placeRoutines` menempatkannya tepat di menit itu (setelah jam terkunci, sebelum rutinitas lain) walau melebihi slot, selama masih berakhir ≤ 24:00. Blok yang menabrak blok sesudahnya memperoleh label `⚠ Melebihi slot` dan baris `Bertumpuk`. Tugas mendapat `taskNotBefore = awal hari + target`; nilai lama disimpan di `raisedTasks[id]`, atau `Long.MIN_VALUE` (`NO_PREVIOUS_HOLD`) bila sebelumnya tidak ditahan. Scheduler tetap memberi jeda pada blok keras, jadi tugas mengisi slot sejauh muat.
 5. **Kembalikan** pada baris jeda di atas blok `Dinaikkan ↑` hanya memulihkan blok itu: hapus `raisedRoutines[id]`, atau pulihkan/hapus `taskNotBefore` dari `raisedTasks`. Jadwal Tetap dan Acara tidak pernah bergeser atau terhapus. **Susun Ulang Otomatis** tetap menghapus semua kenaikan, tetapi mempertahankan `doneRoutines` dan `startedRoutines`.
+
+### Waktu luang yang sedang berlangsung (v2.0.3)
+
+`↑ Naikkan jadwal?` tetap muncul selama sekarang masih di dalam Waktu luang dan baru hilang saat sekarang mencapai akhir celah. Akar bug v2.0.2: `sekarang` dibulatkan ke atas ke kelipatan 5 menit, sehingga tombol hilang hingga 5 menit sebelum celah berakhir.
+
+1. `TimelineGaps.earliestMinute(tanggal, hariIni, menitSekarang)`: `0` untuk tanggal mendatang, menit sekarang (dibulatkan ke bawah, bukan ke atas) untuk hari ini, `null` untuk tanggal lampau.
+2. `TimelineGaps.offer(awalCelah, akhirCelah, jeda, earliest, blokFleksibel)` mengembalikan slot dan kandidat, atau `null` bila tombol disembunyikan. Pada hari ini `target = max(awalCelah + jeda, sekarang)` dan `usable = akhirCelah − target`. Tombol tetap ada selama `sekarang < akhirCelah` dan ada kandidat, berapa pun sisa usable-nya; badge `⚠ Lebih +X mnt` dan kotak merah `Perlu Diperhatikan` memakai usable sisa itu. Saat `sekarang ≥ akhirCelah`, `offer` mengembalikan `null` dan sheet yang masih terbuka ikut tertutup.
+3. Selama celah berlangsung, kartu menampilkan `Sisa X mnt · sebelum <blok berikutnya> HH:mm` dengan `X = TimelineGaps.remaining(...) = akhirCelah − max(awalCelah + jeda, sekarang)`. Di luar rentang itu kartu tetap menampilkan `Efektif N mnt`.
+4. `Ya` di tengah celah menempatkan kandidat pada `target` (sekarang, atau akhir jeda bila jeda belum selesai), tidak pernah di masa lalu. `Kembalikan` tetap berlaku. Jadwal Tetap dan Acara tidak pernah bergeser.
+5. `TazerState.now` diperbarui ticker menit milik ViewModel, jadi tombol dan sisa waktu mengikuti jam tanpa restart aplikasi.
 
 ## Smart Shift dan Dynamic Reschedule
 
