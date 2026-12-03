@@ -35,21 +35,46 @@ class RefinementTest {
     }
 
     @Test
-    fun raiseMovesTheFlexibleChainToPreviousEndPlusBufferAndKeepsItsSpacing() {
-        val chain = listOf(FlexibleBlock("gym", true, 17 * 60 + 45), FlexibleBlock("makalah", false, 18 * 60 + 55),
-            FlexibleBlock("baca", true, 20 * 60))
-        val plan = requireNotNull(TimelineGaps.raise(15 * 60 + 40, 10, chain))
-        assertEquals(15 * 60 + 50, plan.newStart)
-        assertEquals(mapOf("gym" to 15 * 60 + 50, "baca" to 18 * 60 + 5), plan.routines)
-        assertEquals(mapOf("makalah" to 17 * 60), plan.tasks)
-        // Never before now on today, and nothing to do when the block would barely move.
-        assertEquals(16 * 60 + 30, TimelineGaps.raise(15 * 60 + 40, 10, chain, earliestMinute = 16 * 60 + 30)?.newStart)
-        assertNull(TimelineGaps.raise(15 * 60 + 40, 10, chain, earliestMinute = 17 * 60 + 40))
-        assertNull(TimelineGaps.raise(15 * 60 + 40, 10, emptyList()))
+    fun everyFreeSlotOffersNaikkanJadwalEvenBeforeAFixedScheduleOrEvent() {
+        // v2.0.2 fix: the slot before Praktikum (Jadwal Tetap) and before an Acara both get candidates, not only a
+        // gap followed directly by a flexible block.
+        val flexible = listOf(FlexibleBlock("gym", true, 18 * 60 + 30, 60), FlexibleBlock("makalah", false, 19 * 60 + 40, 90),
+            FlexibleBlock("baca", true, 20 * 60 + 10, 30))
+        val beforeFixed = requireNotNull(TimelineGaps.slot(13 * 60 + 50, 15 * 60, 10))
+        assertEquals(FreeSlot(13 * 60 + 50, 15 * 60, 14 * 60), beforeFixed)
+        assertEquals(60, beforeFixed.usable)
+        assertEquals(listOf("gym", "makalah", "baca"), TimelineGaps.candidates(beforeFixed, flexible).map { it.id })
+        val beforeEvent = requireNotNull(TimelineGaps.slot(16 * 60 + 30, 18 * 60 + 30, 10))
+        assertEquals(110, beforeEvent.usable)
+        assertEquals(3, TimelineGaps.candidates(beforeEvent, flexible).size)
+        // Only blocks after the gap are offered; a slot with none left shows no button.
+        assertEquals(listOf("baca"), TimelineGaps.candidates(requireNotNull(TimelineGaps.slot(19 * 60, 20 * 60, 10)), flexible).map { it.id })
+        assertTrue(TimelineGaps.candidates(requireNotNull(TimelineGaps.slot(21 * 60, 22 * 60, 10)), flexible).isEmpty())
+        // A real free slot needs gap > buffer; on today it never starts before now.
+        assertNull(TimelineGaps.slot(13 * 60 + 50, 14 * 60, 10))
+        assertEquals(1, TimelineGaps.slot(13 * 60 + 50, 14 * 60 + 1, 10)?.usable)
+        assertEquals(14 * 60 + 30, TimelineGaps.slot(13 * 60 + 50, 15 * 60, 10, earliestMinute = 14 * 60 + 30)?.target)
+        assertNull(TimelineGaps.slot(13 * 60 + 50, 15 * 60, 10, earliestMinute = 15 * 60))
+        // The same task with several sessions appears once.
+        val twice = flexible + FlexibleBlock("makalah", false, 21 * 60, 25)
+        assertEquals(3, TimelineGaps.candidates(beforeFixed, twice).size)
     }
 
     @Test
-    fun raisedRoutineMovesUpWhileFixedAndEventsStayAndKembalikanRestores() {
+    fun durationFitIsMuatOrLebihAndThePickedBlockMovesToTheSlotStart() {
+        val slot = requireNotNull(TimelineGaps.slot(13 * 60 + 50, 15 * 60, 10))
+        assertEquals("✓ Muat", TimelineGaps.fitLabel(slot, 60))
+        assertEquals("✓ Muat", TimelineGaps.fitLabel(slot, 30))
+        assertEquals("⚠ Lebih +30 mnt", TimelineGaps.fitLabel(slot, 90))
+        assertEquals(0, TimelineGaps.overBy(slot, 60))
+        assertEquals(1, TimelineGaps.overBy(slot, 61))
+        assertEquals(RaisePlan(14 * 60, mapOf("gym" to 14 * 60), emptyMap()), TimelineGaps.place(slot, FlexibleBlock("gym", true, 18 * 60 + 30, 60)))
+        assertEquals(RaisePlan(14 * 60, emptyMap(), mapOf("makalah" to 14 * 60)),
+            TimelineGaps.place(slot, FlexibleBlock("makalah", false, 19 * 60 + 40, 90)))
+    }
+
+    @Test
+    fun raisedRoutineFillsTheSlotBeforeAFixedScheduleWhileFixedAndEventsStayAndKembalikanRestores() {
         // Gym prefers Malam, so the planner leaves 15:40–18:30 free after Kuliah.
         val gym = routine("gym", DayPart.NIGHT)
         val event = EventSpec("rapat", "Rapat", monday.toEpochDay(), monday.toEpochDay(), 20 * 60, 21 * 60)
@@ -58,9 +83,9 @@ class RefinementTest {
         assertEquals(18 * 60 + 30, original.block.start)
         assertFalse(original.raised)
 
-        val plan = requireNotNull(TimelineGaps.raise(before.fixed.single().second.end, 10,
-            listOf(FlexibleBlock("gym", true, original.block.start))))
-        val raisedDay = TimelineGaps.apply(DayAdjustments(), plan, 0L)
+        val slot = requireNotNull(TimelineGaps.slot(before.fixed.single().second.end, 18 * 60 + 30, 10))
+        val block = TimelineGaps.candidates(slot, listOf(FlexibleBlock("gym", true, original.block.start, 60))).single()
+        val raisedDay = TimelineGaps.apply(DayAdjustments(), TimelineGaps.place(slot, block), 0L)
         val after = DailyPlanner.dayLayers(monday, listOf(kuliah), listOf(event), listOf(gym), 10, raisedDay)
         val raised = after.routines.placed.single()
         assertEquals(MinuteBlock(15 * 60 + 50, 16 * 60 + 50), raised.block)
@@ -74,13 +99,22 @@ class RefinementTest {
     }
 
     @Test
-    fun raisedRoutineNeverOverlapsAHardBlockOrALockedRoutine() {
-        val event = EventSpec("uts", "UTS", monday.toEpochDay(), monday.toEpochDay(), 16 * 60, 17 * 60)
-        val gym = routine("gym", DayPart.NIGHT, minutes = 60)
-        val day = DayAdjustments(raisedRoutines = mapOf("gym" to 15 * 60 + 50))
-        val block = DailyPlanner.dayLayers(monday, listOf(kuliah), listOf(event), listOf(gym), 10, day).routines.placed.single().block
-        // 15:50 + 60 would hit the 16:00 event, so the first fit after it wins: 17:10.
-        assertEquals(MinuteBlock(17 * 60 + 10, 18 * 60 + 10), block)
+    fun anOverflowingRaiseKeepsTheConfirmedStartAndNeverMovesFixedOrEventsButLockedRoutinesIgnoreIt() {
+        // 15:50–17:20 runs into the 16:30 Acara: the user confirmed `Ya` despite `Lebih +30 mnt`, so Gym stays at 15:50
+        // and the Acara keeps its time.
+        val event = EventSpec("uts", "UTS", monday.toEpochDay(), monday.toEpochDay(), 16 * 60 + 30, 17 * 60 + 30)
+        val gym = routine("gym", DayPart.NIGHT, minutes = 90)
+        val slot = requireNotNull(TimelineGaps.slot(15 * 60 + 40, 16 * 60 + 30, 10))
+        assertEquals("⚠ Lebih +50 mnt", TimelineGaps.fitLabel(slot, 90))
+        val day = TimelineGaps.apply(DayAdjustments(), TimelineGaps.place(slot, FlexibleBlock("gym", true, 18 * 60 + 30, 90)), 0L)
+        val layers = DailyPlanner.dayLayers(monday, listOf(kuliah), listOf(event), listOf(gym), 10, day)
+        assertEquals(MinuteBlock(15 * 60 + 50, 17 * 60 + 20), layers.routines.placed.single().block)
+        assertEquals(MinuteBlock(16 * 60 + 30, 17 * 60 + 30), layers.events.single().second)
+        assertEquals(MinuteBlock(8 * 60 + 25, 15 * 60 + 40), layers.fixed.single().second)
+        // Kembalikan puts it back after the Acara.
+        val back = DailyPlanner.dayLayers(monday, listOf(kuliah), listOf(event), listOf(gym), 10, TimelineGaps.restore(day, setOf("gym"), emptySet()))
+        assertFalse(back.routines.placed.single().raised)
+        assertTrue(back.routines.placed.single().block.start >= 18 * 60 + 30)
         // A locked (pinned) routine ignores a raise.
         val pinned = routine("ngaji", fixed = 19 * 60)
         val placed = DailyPlanner.placeRoutines(1, emptyList(), listOf(pinned), 10, DayAdjustments(raisedRoutines = mapOf("ngaji" to 600)))
@@ -89,18 +123,22 @@ class RefinementTest {
     }
 
     @Test
-    fun raisingATaskHeldByGeserLowersItsNotBeforeAndKembalikanBringsItBack() {
+    fun raisingATaskLowersItsNotBeforeAndKembalikanBringsItBack() {
         val dayStart = monday.atStartOfDay(zone).toInstant().toEpochMilli()
         val held = dayStart + (19 * 60) * 60_000L
         val day = DayAdjustments(taskNotBefore = mapOf("makalah" to held, "other" to dayStart))
         val plan = RaisePlan(16 * 60, emptyMap(), mapOf("makalah" to 16 * 60, "free" to 16 * 60, "other" to 16 * 60))
         val raised = TimelineGaps.apply(day, plan, dayStart)
-        assertEquals(dayStart + 16 * 60 * 60_000L, raised.taskNotBefore["makalah"])
-        assertEquals(mapOf("makalah" to held), raised.raisedTasks)
-        // Tasks without a Geser target, or already earlier, are left to the scheduler.
+        val at = dayStart + 16 * 60 * 60_000L
+        assertEquals(at, raised.taskNotBefore["makalah"])
+        // v2.0.2: a task the scheduler placed freely is pulled into the slot too, and remembers it had no hold.
+        assertEquals(at, raised.taskNotBefore["free"])
+        assertEquals(mapOf("makalah" to held, "free" to TimelineGaps.NO_PREVIOUS_HOLD), raised.raisedTasks)
+        // A task already allowed earlier is left alone.
         assertEquals(dayStart, raised.taskNotBefore["other"])
-        assertFalse("free" in raised.taskNotBefore)
-        assertEquals(day, TimelineGaps.restore(raised, emptySet(), setOf("makalah")))
+        assertEquals(day, TimelineGaps.restore(raised, emptySet(), setOf("makalah", "free")))
+        assertEquals(day.copy(taskNotBefore = day.taskNotBefore + ("free" to at), raisedTasks = mapOf("free" to TimelineGaps.NO_PREVIOUS_HOLD)),
+            TimelineGaps.restore(raised, emptySet(), setOf("makalah")))
         // Susun Ulang Otomatis starts from a fresh adjustment, so every raise is gone.
         assertTrue(DayAdjustments(earliestMinute = 600).raisedRoutines.isEmpty())
     }

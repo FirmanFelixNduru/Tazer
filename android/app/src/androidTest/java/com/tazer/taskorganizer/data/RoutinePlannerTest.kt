@@ -142,4 +142,26 @@ class RoutinePlannerTest {
             preferences.saveReminders(original)
         }
     }
+
+    /** v2.0.2: Never (0) and a started routine survive a restart; a v2.0.1 interval stays as it was. */
+    @Test
+    fun neverIntervalStartedRoutineAndUnheldRaiseSurviveRestart() {
+        val original = preferences.reminders()
+        val today = LocalDate.now(zone).toEpochDay()
+        try {
+            assertTrue(preferences.saveReminders(original.copy(enabled = true, intervalMinutes = 15)))
+            assertEquals(15, PlannerPreferences(context).reminders().intervalMinutes)
+            assertTrue(preferences.saveReminders(original.copy(enabled = true, intervalMinutes = com.tazer.taskorganizer.domain.ReminderSchedule.NEVER)))
+            val reopened = PlannerPreferences(context).reminders()
+            assertEquals(com.tazer.taskorganizer.domain.ReminderSchedule.NEVER, reopened.intervalMinutes)
+            assertTrue(reopened.never)
+            val day = DayAdjustments(startedRoutines = setOf("gym"),
+                raisedTasks = mapOf("makalah" to com.tazer.taskorganizer.domain.TimelineGaps.NO_PREVIOUS_HOLD))
+            assertTrue(preferences.saveDay(uid, today, day))
+            assertEquals(day, PlannerPreferences(context).day(uid, today))
+        } finally {
+            preferences.saveDay(uid, today, DayAdjustments())
+            preferences.saveReminders(original)
+        }
+    }
 }

@@ -971,10 +971,12 @@ class TazerViewModel internal constructor(
         val workspace = _state.value.data ?: return
         val uid = _state.value.uid ?: return
         val (today, minute) = nowMinute(currentZone())
-        val done = planner?.day(uid, today)?.doneRoutines.orEmpty()
+        val current = planner?.day(uid, today)
+        val done = current?.doneRoutines.orEmpty()
+        val started = current?.startedRoutines.orEmpty()
         val profile = workspace.profile
         val busy = (profile.busyUntilAt ?: 0L) > System.currentTimeMillis()
-        updateDay(today, rebuildPlan = !busy) { DayAdjustments(earliestMinute = minute, doneRoutines = done) }
+        updateDay(today, rebuildPlan = !busy) { DayAdjustments(earliestMinute = minute, doneRoutines = done, startedRoutines = started) }
         if (busy) change { owner ->
             repository.saveProfile(owner, profile.zoneId, profile.activeStartMinute, profile.activeEndMinute, null)
             true
@@ -1005,11 +1007,26 @@ class TazerViewModel internal constructor(
         showMessage(if (toTomorrow) "Tugas dipindah ke besok." else "Tugas digeser ke slot berikutnya.")
     }
 
-    fun setRoutineDone(id: String, epochDay: Long, done: Boolean) = updateDay(epochDay) {
-        it.copy(doneRoutines = if (done) it.doneRoutines + id else it.doneRoutines - id)
+    fun setRoutineDone(id: String, epochDay: Long, done: Boolean) {
+        updateDay(epochDay) { it.copy(doneRoutines = if (done) it.doneRoutines + id else it.doneRoutines - id) }
+        if (done) viewModelScope.launch { focus.stopReminder("routine-$id-$epochDay") }
     }
 
-    /** Naikkan jadwal (v2.0.1): moves the flexible chain after a free gap of [epochDay] earlier; fixed and events stay. */
+    /** Mulai on a routine card (v2.0.2): the routine is under way, so its repeating reminders stop at once. */
+    fun startRoutine(id: String, epochDay: Long) {
+        updateDay(epochDay, rebuildPlan = false) { it.copy(startedRoutines = it.startedRoutines + id) }
+        viewModelScope.launch { focus.stopReminder("routine-$id-$epochDay") }
+    }
+
+    /** `Mulai Sesi` on a reminder notification: stop its repeats, then refresh Hari Ini for a started routine. */
+    fun startFromReminder(targetId: String) {
+        viewModelScope.launch {
+            focus.stopReminder(targetId)
+            _state.value.uid?.let(::publishPlanner)
+        }
+    }
+
+    /** Naikkan jadwal (v2.0.2): the one picked flexible block moves into a free slot of [epochDay]; fixed and events stay. */
     fun raiseSchedule(epochDay: Long, plan: com.tazer.taskorganizer.domain.RaisePlan) {
         val dayStart = LocalDate.ofEpochDay(epochDay).atStartOfDay(currentZone()).toInstant().toEpochMilli()
         updateDay(epochDay) { com.tazer.taskorganizer.domain.TimelineGaps.apply(it, plan, dayStart) }

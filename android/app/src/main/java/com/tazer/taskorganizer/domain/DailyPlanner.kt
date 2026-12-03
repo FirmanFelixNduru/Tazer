@@ -79,8 +79,13 @@ data class DayAdjustments(
     val doneRoutines: Set<String> = emptySet(),
     /** Naikkan jadwal (v2.0.1): flexible routines pulled into the free time before them, as id → new start minute. */
     val raisedRoutines: Map<String, Int> = emptyMap(),
-    /** Naikkan jadwal for focus work held back by Geser: task id → its previous not-before instant, for Kembalikan. */
+    /**
+     * Naikkan jadwal for focus work: task id → its previous not-before instant for Kembalikan, or
+     * [TimelineGaps.NO_PREVIOUS_HOLD] when it had none.
+     */
     val raisedTasks: Map<String, Long> = emptyMap(),
+    /** Mulai on a routine card or `Mulai Sesi` on its reminder (v2.0.2): its repeating reminders stop. */
+    val startedRoutines: Set<String> = emptySet(),
 ) {
     val isEmpty get() = this == DayAdjustments()
 }
@@ -170,9 +175,10 @@ object DailyPlanner {
             val duration = routine.durationMinutes.coerceIn(RoutineSpec.DURATION_RANGE)
             val shifted = adjustments.routineNotBefore[routine.id] ?: 0
             val pinned = routine.fixedStartMinute
-            // Naikkan jadwal: a raised routine takes its new start (or the first fit after it) before any other rule.
-            val raised = adjustments.raisedRoutines[routine.id]?.takeIf { pinned == null }
-                ?.let { fitBlock(it.coerceIn(0, DAY_END), DayPart.NIGHT.endMinute, duration, occupied, buffer) }
+            // Naikkan jadwal (v2.0.2): a raised routine takes exactly the start the user confirmed, even when it runs
+            // past the free slot (the timeline then shows `Melebihi slot`); fixed blocks and events never move.
+            val raised = adjustments.raisedRoutines[routine.id]?.takeIf { pinned == null }?.coerceIn(0, DAY_END)
+                ?.let { start -> MinuteBlock(start, start + duration).takeIf { it.end <= DAY_END } }
             val block = raised ?: if (pinned != null) {
                 val desired = maxOf(pinned, shifted)
                 val exact = MinuteBlock(desired, desired + duration)

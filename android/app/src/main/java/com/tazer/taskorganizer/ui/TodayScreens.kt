@@ -21,6 +21,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
@@ -69,9 +71,9 @@ import com.tazer.taskorganizer.domain.DailyPlanner
 import com.tazer.taskorganizer.domain.DayPart
 import com.tazer.taskorganizer.domain.FocusPreset
 import com.tazer.taskorganizer.domain.FlexibleBlock
+import com.tazer.taskorganizer.domain.FreeSlot
 import com.tazer.taskorganizer.domain.FormChoices
 import com.tazer.taskorganizer.domain.GapKind
-import com.tazer.taskorganizer.domain.RaisePlan
 import com.tazer.taskorganizer.domain.TimelineGaps
 import com.tazer.taskorganizer.domain.RepeatChoice
 import com.tazer.taskorganizer.domain.PlacedRoutine
@@ -89,7 +91,7 @@ private val shortDayNames = listOf("Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Mi
 private data class DayRow(
     val id: String, val layer: PlannerLayer, val title: String, val start: Long, val end: Long,
     val routine: PlacedRoutine? = null, val session: WorkSession? = null, val category: String? = null,
-    val done: Boolean = false, val detail: String? = null, val raised: Boolean = false,
+    val done: Boolean = false, val detail: String? = null, val raised: Boolean = false, val started: Boolean = false,
 ) {
     /** Blocks that Naikkan jadwal may move: auto-slotted routines and pending focus work. */
     val raisable get() = !done && (layer == PlannerLayer.ROUTINE && routine?.pinned == false ||
@@ -145,7 +147,7 @@ internal fun TodayScreen(
                 add(DayRow("routine-${placed.routine.id}", PlannerLayer.ROUTINE, placed.routine.title, s, e, routine = placed,
                     category = placed.routine.category, done = placed.routine.id in adjustments.doneRoutines,
                     detail = if (placed.displaced) "Jam ${formatMinute(requireNotNull(placed.routine.fixedStartMinute))} bentrok, digeser" else null,
-                    raised = placed.raised))
+                    raised = placed.raised, started = placed.routine.id in adjustments.startedRoutines))
             }
             workspace.sessions.filter {
                 (it.state == WorkSessionState.PENDING || it.state in ActiveFocusStates) &&
@@ -166,6 +168,7 @@ internal fun TodayScreen(
     var bufferSheet by rememberSaveable { mutableStateOf(false) }
     var shiftRow by rememberSaveable { mutableStateOf<String?>(null) }
     var raiseAt by rememberSaveable { mutableStateOf<String?>(null) }
+    var raisePick by rememberSaveable { mutableStateOf<String?>(null) }
     // Latest end before each row, so a block nested inside a longer one never reads as free time.
     val previousEnds = remember(rows) { rows.runningFold(Long.MIN_VALUE) { end, row -> maxOf(end, row.end) }.drop(1) }
     fun minuteOf(at: Long) = ((at - dayStart) / 60_000).toInt().coerceIn(0, 1440)
@@ -174,14 +177,20 @@ internal fun TodayScreen(
         day == today -> java.time.Instant.ofEpochMilli(state.now).atZone(zone).let { (it.hour * 60 + it.minute + 4) / 5 * 5 }
         else -> 0
     }
-    fun chainAfter(index: Int) = rows.drop(index).takeWhile { it.raisable }
-    fun raisePlan(index: Int): RaisePlan? {
+    // Naikkan jadwal (v2.0.2): every flexible block of the date, keyed by "routine:id" / "task:id".
+    val flexible = remember(rows) {
+        rows.filter { it.raisable }.map { row ->
+            val block = row.routine?.let { FlexibleBlock(it.routine.id, true, minuteOf(row.start), minuteOf(row.end) - minuteOf(row.start)) }
+                ?: FlexibleBlock(requireNotNull(row.session).taskId, false, minuteOf(row.start), minuteOf(row.end) - minuteOf(row.start))
+            block to row
+        }.distinctBy { (block, _) -> block.routine to block.id }
+    }
+    fun keyOf(block: FlexibleBlock) = "${if (block.routine) "routine" else "task"}:${block.id}"
+    /** The free slot before row [index] and the flexible blocks that can fill it, or null on a gap with none. */
+    fun raiseSlot(index: Int): Pair<FreeSlot, List<FlexibleBlock>>? {
         if (earliest == null || index == 0) return null
-        val blocks = chainAfter(index).map { row ->
-            row.routine?.let { FlexibleBlock(it.routine.id, true, minuteOf(row.start)) }
-                ?: FlexibleBlock(requireNotNull(row.session).taskId, false, minuteOf(row.start))
-        }.distinctBy { it.id to it.routine }
-        return TimelineGaps.raise(minuteOf(previousEnds[index - 1]), buffer, blocks, earliest)
+        val slot = TimelineGaps.slot(minuteOf(previousEnds[index - 1]), minuteOf(rows[index].start), buffer, earliest) ?: return null
+        return TimelineGaps.candidates(slot, flexible.map { it.first }).takeIf { it.isNotEmpty() }?.let { slot to it }
     }
     LazyColumn(
         Modifier.fillMaxWidth().testTag("today-timeline"),
@@ -240,18 +249,19 @@ internal fun TodayScreen(
                 val gap = ((row.start - previousEnd) / 60_000).toInt()
                 val previous = rows[index - 1]
                 val jeda = if (previous.layer == PlannerLayer.TASK && row.layer == PlannerLayer.TASK) maxOf(buffer, focusPreset.breakMinutes) else buffer
-                if (TimelineGaps.kind(gap, jeda) == GapKind.FREE) {
+                val restore = if (row.raised) ({
+                    model.restoreRaised(day.toEpochDay(), setOfNotNull(row.routine?.routine?.id), setOfNotNull(row.session?.taskId))
+                }) else null
+                if (restore == null && TimelineGaps.kind(gap, jeda) == GapKind.FREE) {
                     FreeTimeCard(TimelineGaps.freeMinutes(gap, jeda), previousEnd, row.start, row.title, zone,
-                        raisable = !state.busy && raisePlan(index) != null) { raiseAt = row.id }
+                        raisable = !state.busy && raiseSlot(index) != null) { raiseAt = row.id; raisePick = null }
                 } else {
-                    val raised = chainAfter(index).filter { it.raised }
-                    JedaLine(gap, previousEnd, row.start, zone, restore = if (row.raised && raised.isNotEmpty()) ({
-                        model.restoreRaised(day.toEpochDay(), raised.mapNotNull { it.routine?.routine?.id }.toSet(),
-                            raised.mapNotNull { it.session?.taskId }.toSet())
-                    }) else null, enabled = !state.busy) { bufferSheet = true }
+                    JedaLine(gap, previousEnd, row.start, zone, restore = restore.takeIf { gap >= 0 }, enabled = !state.busy) { bufferSheet = true }
                 }
             }
-            DayEntry(row, state, zone, day == today, model, openFocus, editRoutine) { shiftRow = row.id }
+            // A raised block that runs into the next one shows `Melebihi slot`.
+            val overflow = row.raised && rows.drop(index + 1).any { it.start < row.end && it.end > row.start }
+            DayEntry(row, state, zone, day == today, model, openFocus, editRoutine, overflow) { shiftRow = row.id }
         }
         if (layers.routines.unplaced.isNotEmpty() || layers.routines.deferred.isNotEmpty()) item {
             NeuCard(Modifier.fillMaxWidth().padding(top = 8.dp)) {
@@ -278,15 +288,25 @@ internal fun TodayScreen(
     if (reschedule) RescheduleSheet(state, zone, model) { reschedule = false }
     if (bufferSheet) BufferSheet(buffer, state.busy, model) { bufferSheet = false }
     rows.indexOfFirst { it.id == raiseAt }.takeIf { it > 0 }?.let { index ->
-        val plan = raisePlan(index)
-        val previousEnd = previousEnds[index - 1]
-        val previous = rows.take(index).last { it.end == previousEnd }
-        if (plan == null) raiseAt = null
-        else RaiseSheet(rows[index].title, chainAfter(index).size > 1, previous.title, formatTime(previousEnd, zone),
-            TimelineGaps.freeMinutes(((rows[index].start - previousEnd) / 60_000).toInt(), buffer), plan, buffer,
-            close = { raiseAt = null }) {
-            model.raiseSchedule(day.toEpochDay(), plan)
+        val found = raiseSlot(index)
+        if (found == null) {
             raiseAt = null
+            return@let
+        }
+        val (slot, candidates) = found
+        val choices = candidates.mapNotNull { block -> flexible.firstOrNull { it.first == block } }
+        val picked = choices.firstOrNull { keyOf(it.first) == raisePick }
+        if (picked == null) {
+            RaisePickerSheet(day, day == today, slot, choices, zone, close = { raiseAt = null }) { raisePick = keyOf(it) }
+        } else {
+            val (block, pickedRow) = picked
+            val next = rows.firstOrNull { it.start >= dayStart + slot.gapEnd * 60_000L && it.id != pickedRow.id }
+            RaiseConfirmSheet(pickedRow.title, day, slot, block.durationMinutes, buffer, next?.let { it.title to formatTime(it.start, zone) },
+                back = { raisePick = null }, close = { raiseAt = null; raisePick = null }) {
+                model.raiseSchedule(day.toEpochDay(), TimelineGaps.place(slot, block))
+                raiseAt = null
+                raisePick = null
+            }
         }
     }
     rows.firstOrNull { it.id == shiftRow }?.let { row ->
@@ -400,7 +420,7 @@ private fun FreeTimeCard(
             val text: @Composable (Modifier) -> Unit = { modifier ->
                 Column(modifier.semantics(mergeDescendants = true) { }) {
                     Text(title, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = neu.accent)
-                    Text("Ada jeda panjang sebelum $nextTitle", style = MaterialTheme.typography.bodySmall, color = neu.muted,
+                    Text("Efektif $free mnt · sebelum $nextTitle ${formatTime(until, zone)}", style = MaterialTheme.typography.bodySmall, color = neu.muted,
                         maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             }
@@ -432,32 +452,149 @@ private fun RaisedTag() {
     }
 }
 
-/** “Ingin menaikkan jadwal?”: raise the flexible blocks after the free time, or keep it as a break. */
+/** Fit colours of Naikkan jadwal (v2.0.2): text keeps 4.5:1 on its tint in Light and Dark. */
+private class FitColors(val fill: Color, val border: Color, val text: Color)
+
+@Composable
+private fun fitColors(over: Boolean): FitColors {
+    val dark = LocalTazerDark.current
+    return when {
+        over && dark -> FitColors(Color(0xFF2A1418), Color(0xFF7F1D1D), Color(0xFFFCA5A5))
+        over -> FitColors(Color(0xFFFFF5F5), Color(0xFFFECACA), Color(0xFFB91C1C))
+        dark -> FitColors(Color(0xFF10261B), Color(0xFF166534), Color(0xFF86EFAC))
+        else -> FitColors(Color(0xFFF0FDF4), Color(0xFFBBF7D0), Color(0xFF166534))
+    }
+}
+
+/** `Melebihi slot` on a raised block that runs into the next one. */
+@Composable
+private fun OverflowTag() {
+    val colors = fitColors(true)
+    Surface(shape = RoundedCornerShape(8.dp), color = colors.fill, contentColor = colors.text, border = BorderStroke(1.dp, colors.border)) {
+        Text("⚠ Melebihi slot", Modifier.padding(horizontal = 10.dp, vertical = 5.dp), style = MaterialTheme.typography.labelMedium)
+    }
+}
+
+@Composable
+private fun FitBadge(text: String, over: Boolean) {
+    val colors = fitColors(over)
+    Surface(shape = RoundedCornerShape(8.dp), color = colors.fill, contentColor = colors.text, border = BorderStroke(1.dp, colors.border)) {
+        Text(text, Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold), maxLines = 1)
+    }
+}
+
+private val PickerDateFormat = DateTimeFormatter.ofPattern("d MMM", Indonesian)
+private val ConfirmDateFormat = DateTimeFormatter.ofPattern("dd MMMM yyyy", Indonesian)
+
+/**
+ * Naikkan Jadwal, step 1 (v2.0.2): a half-page sheet listing the flexible blocks of the date that can fill the free
+ * slot, each with its kind, category, duration, original start and a `✓ Muat` / `⚠ Lebih +X mnt` badge.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun RaiseSheet(
-    nextTitle: String, more: Boolean, previousTitle: String, previousEnd: String, free: Int, plan: RaisePlan, buffer: Int,
-    close: () -> Unit, raise: () -> Unit,
+private fun RaisePickerSheet(
+    day: LocalDate, isToday: Boolean, slot: FreeSlot, choices: List<Pair<FlexibleBlock, DayRow>>, zone: ZoneId,
+    close: () -> Unit, pick: (FlexibleBlock) -> Unit,
 ) {
     val neu = neu()
-    ModalBottomSheet(onDismissRequest = close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = neu.canvas) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 24.dp).navigationBarsPadding(),
-            verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("Ingin menaikkan jadwal?", style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
-            Text("Kamu punya waktu luang ${TimelineGaps.format(free)} setelah $previousTitle ($previousEnd). Pilih tindakan:",
-                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            PrimaryButton(onClick = raise, modifier = Modifier.fillMaxWidth().testTag("raise-confirm"),
-                contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp)) {
-                Column(Modifier.fillMaxWidth()) {
-                    Text("↑ Naikkan $nextTitle${if (more) " & jadwal fleksibel setelahnya" else ""} ke ${formatMinute(plan.newStart)}",
-                        style = MaterialTheme.typography.titleSmall)
-                    Text("Tetap menyisakan jeda aman $buffer menit. Jadwal Tetap dan Acara tidak bergeser.",
-                        style = MaterialTheme.typography.bodySmall)
+    // Sized to its content (about half the screen), so the actions are never below the fold.
+    ModalBottomSheet(onDismissRequest = close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = neu.canvas) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 24.dp)
+            .navigationBarsPadding().testTag("raise-picker"), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Naikkan Jadwal", style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                modifier = Modifier.semantics { heading() })
+            Text("Pilih jadwal ${if (isToday) "hari ini" else "tanggal ini"} (${PickerDateFormat.format(day)}) untuk mengisi waktu luang " +
+                "${formatMinute(slot.target)} – ${formatMinute(slot.gapEnd)} (${slot.usable} menit):",
+                style = MaterialTheme.typography.bodyMedium, color = neu.muted)
+            choices.forEach { (block, row) ->
+                val over = TimelineGaps.overBy(slot, block.durationMinutes) > 0
+                val kind = if (block.routine) "Rutinitas" else "Tugas"
+                val label = TimelineGaps.fitLabel(slot, block.durationMinutes)
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(neu.surface)
+                        .border(1.dp, neu.outline.copy(alpha = .55f), RoundedCornerShape(14.dp))
+                        .clickable(role = Role.Button) { pick(block) }.heightIn(min = 56.dp)
+                        .padding(horizontal = 14.dp, vertical = 12.dp)
+                        .semantics(mergeDescendants = true) { contentDescription = "Pilih ${row.title}, ${block.durationMinutes} menit, $label" },
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(row.title, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = neu.ink,
+                            maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(listOfNotNull(kind, row.category?.takeIf(String::isNotBlank)).joinToString(" · "),
+                            style = MaterialTheme.typography.bodySmall, color = neu.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("${block.durationMinutes} mnt · asal ${formatTime(row.start, zone)}", style = MaterialTheme.typography.bodySmall, color = neu.muted)
+                    }
+                    FitBadge(label, over)
                 }
             }
-            OutlinedButton(onClick = close, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                Text("Biarkan waktu luang untuk istirahat")
+            OutlinedButton(onClick = close, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Tutup") }
+        }
+    }
+}
+
+/**
+ * Naikkan Jadwal, step 2 (v2.0.2): `Ingin menaikkan jadwal?` with the date and the new time, a `Perlu
+ * Diperhatikan` box (calm when the block fits, red when it overflows the free time) and `Tidak` / `Ya`.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun RaiseConfirmSheet(
+    title: String, day: LocalDate, slot: FreeSlot, duration: Int, buffer: Int, next: Pair<String, String>?,
+    back: () -> Unit, close: () -> Unit, raise: () -> Unit,
+) {
+    val neu = neu()
+    val over = TimelineGaps.overBy(slot, duration)
+    val end = slot.target + duration
+    val warn = fitColors(true)
+    // Sized to its content (about half the screen), so the actions are never below the fold.
+    ModalBottomSheet(onDismissRequest = close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = neu.canvas) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 24.dp)
+            .navigationBarsPadding().testTag("raise-confirm-sheet"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("Ingin menaikkan jadwal?", style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                modifier = Modifier.semantics { heading() })
+            Text("Apakah kamu yakin ingin menaikkan $title pada :", style = MaterialTheme.typography.bodyLarge, color = neu.muted)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides neu.muted) { TazerIcon(TazerGlyph.Calendar) }
+                    Text(ConfirmDateFormat.format(day), style = MaterialTheme.typography.bodyLarge, color = neu.ink)
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides neu.muted) { TazerIcon(TazerGlyph.Timer) }
+                    Text("${formatMinute(slot.target)} – ${formatMinute(end.coerceAtMost(1440))} ($duration menit)",
+                        style = MaterialTheme.typography.bodyLarge, color = neu.ink)
+                }
+            }
+            Column(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+                    .background(if (over > 0) warn.fill else neu.surface)
+                    .border(1.dp, if (over > 0) warn.border else neu.outline.copy(alpha = .55f), RoundedCornerShape(14.dp))
+                    .padding(horizontal = 16.dp, vertical = 14.dp).testTag(if (over > 0) "raise-notice-over" else "raise-notice-fit"),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text("Perlu Diperhatikan", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = neu.ink)
+                if (over > 0) Text(
+                    "Durasi jadwal ini ($duration menit) melebihi waktu luang yang tersedia (${slot.usable} menit, lebih $over menit). " +
+                        "Jika tetap dinaikkan, akhir jadwal (${formatMinute(end.coerceAtMost(1440))}) akan melewati batas waktu luang" +
+                        (next?.let { (name, time) -> " dan berpotensi berhimpitan dengan $name ($time)." } ?: "."),
+                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold), color = warn.text,
+                ) else Text(
+                    "Jadwal ini muat di waktu luang (${slot.usable} menit) dan tetap menyisakan jeda aman $buffer menit. " +
+                        "Jadwal Tetap dan Acara tidak akan bergeser.",
+                    style = MaterialTheme.typography.bodyMedium, color = neu.muted,
+                )
+            }
+            Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedButton(onClick = back, modifier = Modifier.weight(1f).heightIn(min = 52.dp), shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.5.dp, neu.accent)) {
+                    Text("Tidak", color = neu.accent, style = MaterialTheme.typography.titleSmall)
+                }
+                androidx.compose.material3.Button(onClick = raise, modifier = Modifier.weight(1f).heightIn(min = 52.dp).testTag("raise-confirm"),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = neu.fill, contentColor = neu.onFill)) {
+                    Text("Ya", style = MaterialTheme.typography.titleSmall)
+                }
             }
         }
     }
@@ -467,12 +604,13 @@ private fun RaiseSheet(
 @Composable
 private fun DayEntry(
     row: DayRow, state: TazerState, zone: ZoneId, isToday: Boolean, model: TazerViewModel,
-    openFocus: (WorkSession) -> Unit, editRoutine: (String?) -> Unit, shift: () -> Unit,
+    openFocus: (WorkSession) -> Unit, editRoutine: (String?) -> Unit, overflow: Boolean, shift: () -> Unit,
 ) {
     val now = state.now
     val active = row.session?.state in ActiveFocusStates
     val status = when {
         row.done -> "Selesai"
+        row.started -> "Sudah dimulai"
         row.session?.state == WorkSessionState.PAUSED -> "Dijeda"
         row.session?.state == WorkSessionState.OVERTIME -> "Lewat waktu · Lembur"
         active -> "Sedang fokus"
@@ -515,12 +653,18 @@ private fun DayEntry(
                         LayerTag("${((row.end - row.start) / 60_000).coerceAtLeast(1)} menit", PlannerLayer.TASK)
                         if (row.routine?.pinned == true) LayerTag("Jam terkunci", PlannerLayer.TASK)
                         if (row.raised) RaisedTag()
+                        if (overflow) OverflowTag()
                     }
                     row.detail?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     if (flexible && isToday && !row.done && row.session?.state !in ActiveFocusStates) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             OutlinedButton(onClick = shift, enabled = !state.busy,
                                 modifier = Modifier.semantics { contentDescription = "Geser ${row.title}" }) { Text("Geser") }
+                            row.routine?.takeIf { !row.started }?.let { placed ->
+                                PrimaryButton(onClick = { model.startRoutine(placed.routine.id, localDate(row.start, zone).toEpochDay()) },
+                                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+                                    modifier = Modifier.semantics { contentDescription = "Mulai ${row.title}" }) { Text("Mulai") }
+                            }
                             row.routine?.let { placed ->
                                 TextButton(onClick = { model.setRoutineDone(placed.routine.id, localDate(row.start, zone).toEpochDay(), true) }) {
                                     Text("Selesai", color = neu().accent)

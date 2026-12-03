@@ -90,6 +90,11 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun routeIntent(intent: Intent) {
+        // Mulai Sesi on a reminder: its repeats stop before the timer or Hari Ini opens.
+        intent.getStringExtra(ReminderAlarms.EXTRA_START_TARGET)?.let { target ->
+            intent.removeExtra(ReminderAlarms.EXTRA_START_TARGET)
+            model.startFromReminder(target)
+        }
         val link = focus.readLink(intent)
         val uri = intent.data
         when {

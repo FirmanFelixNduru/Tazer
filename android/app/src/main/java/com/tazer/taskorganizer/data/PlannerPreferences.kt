@@ -90,12 +90,14 @@ class PlannerPreferences(context: Context) {
     fun reminders(): ReminderSettings = ReminderSettings(
         preferences.getBoolean("reminder_enabled", false),
         preferences.getInt("reminder_lead", 10).coerceIn(ReminderSchedule.CUSTOM_RANGE),
-        preferences.getInt("reminder_interval", 5).coerceIn(ReminderSchedule.CUSTOM_RANGE),
+        // 0 is Never (v2.0.2); v2.0.1 values stay 1–180.
+        preferences.getInt("reminder_interval", 5).let { if (it == ReminderSchedule.NEVER) it else it.coerceIn(ReminderSchedule.CUSTOM_RANGE) },
         ReminderSound.fromName(preferences.getString("reminder_sound", null)),
     )
 
     fun saveReminders(settings: ReminderSettings): Boolean {
-        require(settings.leadMinutes in ReminderSchedule.CUSTOM_RANGE && settings.intervalMinutes in ReminderSchedule.CUSTOM_RANGE)
+        require(settings.leadMinutes in ReminderSchedule.CUSTOM_RANGE &&
+            (settings.intervalMinutes == ReminderSchedule.NEVER || settings.intervalMinutes in ReminderSchedule.CUSTOM_RANGE))
         return preferences.edit()
             .putBoolean("reminder_enabled", settings.enabled)
             .putInt("reminder_lead", settings.leadMinutes)
@@ -124,6 +126,7 @@ class PlannerPreferences(context: Context) {
             put("taskNotBefore", JSONObject(day.taskNotBefore.toSortedMap() as Map<*, *>))
             put("raisedRoutines", JSONObject(day.raisedRoutines.toSortedMap() as Map<*, *>))
             put("raisedTasks", JSONObject(day.raisedTasks.toSortedMap() as Map<*, *>))
+            put("started", JSONArray(day.startedRoutines.sorted()))
         }
 
         fun decodeDay(json: JSONObject): DayAdjustments {
@@ -143,6 +146,7 @@ class PlannerPreferences(context: Context) {
                 doneRoutines = strings("done"),
                 raisedRoutines = map("raisedRoutines") { obj, key -> obj.getInt(key).coerceIn(0, 1440) },
                 raisedTasks = map("raisedTasks") { obj, key -> obj.getLong(key) },
+                startedRoutines = strings("started"),
             )
         }
     }

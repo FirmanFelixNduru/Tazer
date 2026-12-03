@@ -83,6 +83,15 @@ class FocusRuntime private constructor(private val context: Context) {
         }
     }
 
+    /** Mulai Sesi, Mulai on a routine card, or a focus start: the repeats of [targetId] stop at once (v2.0.2). */
+    suspend fun stopReminder(targetId: String) {
+        try {
+            ReminderAlarms.handleAction(context, ReminderAlarms.ACTION_START, targetId)
+        } catch (e: RuntimeException) {
+            Log.w("TazerReminders", "Could not stop reminder", e)
+        }
+    }
+
     fun now(): FocusMoment = FocusMoment(System.currentTimeMillis(), SystemClock.elapsedRealtime(), bootId)
 
     fun readLink(intent: Intent): FocusLink? = FocusEvent.readLink(context, intent, linkToken)
@@ -176,7 +185,10 @@ class FocusRuntime private constructor(private val context: Context) {
     suspend fun start(uid: String, id: String, revision: Long): FocusChange? =
         change(uid) { moment ->
             taskRepository.startFocus(uid, id, revision, moment).also { result ->
-                if (result?.active != null) startService()
+                if (result?.active != null) {
+                    startService()
+                    scope.launch { stopReminder("task-$id") }
+                }
             }
         }
 

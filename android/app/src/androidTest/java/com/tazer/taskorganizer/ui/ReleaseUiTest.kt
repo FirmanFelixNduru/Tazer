@@ -703,6 +703,131 @@ class ReleaseUiTest {
         waitFor("Fixed page did not open") { findText("Tambah Jadwal Tetap") != null }
     }
 
+    /**
+     * v2.0.2: `↑ Naikkan jadwal?` before a Jadwal Tetap, the two-step sheets (Muat / Lebih, Tidak / Ya), the raised
+     * block with Kembalikan, and Never in Notifikasi & Pengingat, in Light and Dark. Screenshots go to the debug
+     * app's files dir (`v202/`) for the release composite.
+     */
+    @Test
+    fun naikkanJadwalTwoStepSheetsAndNeverReminderInLightAndDark() = runBlocking {
+        val database = TazerDatabase.getInstance(context)
+        val tasks = TaskRepository(database)
+        val routines = com.tazer.taskorganizer.data.RoutineRepository(database)
+        val preferences = com.tazer.taskorganizer.data.PlannerPreferences(context)
+        val theme = ThemePreference(context)
+        val originalMode = theme.read()
+        val originalReminders = preferences.reminders()
+        val shots = File(context.getExternalFilesDir(null), "v202").apply { mkdirs() }
+        fun shot(name: String) {
+            automation.waitForIdle(400, 5_000)
+            SystemClock.sleep(500)
+            val bitmap = requireNotNull(automation.takeScreenshot())
+            try { FileOutputStream(File(shots, "$name.png")).use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) } } finally { bitmap.recycle() }
+        }
+        val fixedIds = mutableListOf<String>()
+        val routineIds = mutableListOf<String>()
+        var tomorrow: LocalDate? = null
+        try {
+            for ((pass, mode) in listOf("light" to TazerThemeMode.LIGHT, "dark" to TazerThemeMode.DARK)) {
+                theme.save(mode)
+                preferences.saveReminders(originalReminders.copy(enabled = true, leadMinutes = 10,
+                    intervalMinutes = if (pass == "light") 5 else com.tazer.taskorganizer.domain.ReminderSchedule.NEVER))
+                launch()
+                ThemePreference(context).saveAccent(TazerAccent.ORANGE)
+                if (tomorrow == null) {
+                    val profile = requireNotNull(tasks.observeProfile(UID).first())
+                    val day = LocalDate.now(ZoneId.of(profile.zoneId)).plusDays(1)
+                    tomorrow = day
+                    val dow = day.dayOfWeek.value
+                    fixedIds += tasks.addFixedSchedule(UID, "Rekayasa Perangkat Lunak", com.tazer.taskorganizer.data.FixedScheduleKind.ROUTINE, dow, 10 * 60, 13 * 60 + 50).id
+                    fixedIds += tasks.addFixedSchedule(UID, "Praktikum Jarkom", com.tazer.taskorganizer.data.FixedScheduleKind.ROUTINE, dow, 15 * 60, 16 * 60 + 30).id
+                    val now = System.currentTimeMillis()
+                    for ((title, category, minutes) in listOf(Triple("Gym Sore", "Olahraga", 60), Triple("Baca Buku", "Pribadi", 30),
+                        Triple("Latihan Presentasi", "Kuliah", 90))) {
+                        routineIds += routines.save(UID, null, com.tazer.taskorganizer.data.RoutineDraft(title, category, minutes,
+                            1 shl (dow - 1), com.tazer.taskorganizer.domain.DayPart.NIGHT, null,
+                            com.tazer.taskorganizer.domain.RoutineSpec.PRIORITY_MEDIUM), now)
+                    }
+                }
+                // Relaunch so the orange accent and the seeded day are read fresh.
+                finish()
+                activity = instrumentation.startActivitySync(Intent(context, MainActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+                openWorkspace("Masuk sebagai demo")
+                waitFor("Hari Ini unavailable") { openTab("Hari Ini") && navigationSelected("Hari Ini") }
+                waitFor("Tomorrow unavailable") {
+                    findText("Rekayasa Perangkat Lunak") != null || run {
+                        // The tile right of the selected (centred) date is tomorrow.
+                        val dates = scheduleDates().sortedBy { bounds(it).left }
+                        val center = dates.indexOfFirst { it.contentDescription?.toString() == centeredScheduleDate() }
+                        dates.getOrNull(center + 1)?.let(::tapNode)
+                        SystemClock.sleep(600)
+                        false
+                    }
+                }
+                // 13:50–15:00 sits right before Praktikum (Jadwal Tetap) and still offers the raise.
+                val raise = waitForNode("Naikkan jadwal? missing before the Jadwal Tetap") {
+                    find { it.contentDescription?.toString() == "Naikkan jadwal? Waktu luang 1 j 0 m" } ?: run { gentleScroll(); null }
+                }
+                shot("$pass-1-free-before-fixed")
+                assertTrue(tapNode(raise))
+                waitFor("Picker did not open") { findText("Naikkan Jadwal") != null && findText("✓ Muat") != null && findText("⚠ Lebih +30 mnt") != null }
+                shot("$pass-2-picker")
+                waitFor("Overflowing pick unavailable") {
+                    find { it.contentDescription?.toString()?.startsWith("Pilih Latihan Presentasi") == true }?.let(::tapNode) == true
+                }
+                waitFor("Overflow confirm did not open") {
+                    findText("Ingin menaikkan jadwal?") != null && nodes { it.text?.toString()?.startsWith("Durasi jadwal ini (90 menit) melebihi") == true }.isNotEmpty() &&
+                        findText("Ya") != null
+                }
+                shot("$pass-3-confirm-over")
+                waitFor("Tidak unavailable") { clickText("Tidak") }
+                waitFor("Fitting pick unavailable") {
+                    find { it.contentDescription?.toString()?.startsWith("Pilih Gym Sore") == true }?.let(::tapNode) == true
+                }
+                waitFor("Fit confirm did not open") { nodes { it.text?.toString()?.startsWith("Jadwal ini muat di waktu luang (60 menit)") == true }.isNotEmpty() }
+                shot("$pass-4-confirm-fit")
+                waitFor("Tidak unavailable") { clickText("Tidak") }
+                waitFor("Overflowing pick unavailable") {
+                    find { it.contentDescription?.toString()?.startsWith("Pilih Latihan Presentasi") == true }?.let(::tapNode) == true
+                }
+                waitFor("Ya unavailable") { clickText("Ya") }
+                waitFor("Raised block missing") { findText("Dinaikkan ↑") != null && findText("⚠ Melebihi slot") != null }
+                assertTrue(findText("Kembalikan jadwal yang dinaikkan") != null)
+                // Let the snackbar go and lift the raised card above the + button before the screenshot.
+                waitFor("Snackbar stayed", timeoutMs = 15_000) { findText("Jadwal dinaikkan ke 14:00.") == null }
+                gentleScroll()
+                shot("$pass-5-raised")
+                waitFor("Kembalikan unavailable") { clickText("Kembalikan jadwal yang dinaikkan") }
+                waitFor("Kembalikan did not restore") { findText("Dinaikkan ↑") == null }
+
+                openSettingsGroup("Notifikasi & Pengingat", "Interval pengingat")
+                waitFor("Reminder behaviour text missing") { nodes { it.text?.toString().orEmpty().let { t -> t.contains("meskipun melewati jam mulai") || t.startsWith("Mode Never") } }.isNotEmpty() || gentleScroll() }
+                if (pass == "light") {
+                    assertTrue(findText("Ulangi tiap 5 mnt · ${originalReminders.sound.label} · Briefing pagi & malam") != null ||
+                        nodes { it.text?.toString()?.startsWith("Ulangi tiap 5 mnt") == true }.isNotEmpty())
+                    waitFor("Interval dropdown unavailable") { clickVisible("Setiap 5 menit") }
+                    waitFor("Never option missing") { findText("Never (Sekali saja / Tidak berulang)") != null }
+                    shot("$pass-6-settings-never-option")
+                    instrumentation.uiAutomation.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK)
+                } else {
+                    assertTrue(nodes { it.text?.toString()?.startsWith("Pengingat 1x (Never)") == true }.isNotEmpty())
+                    waitFor("Never selection missing") { findText("Never (Sekali saja / Tidak berulang)") != null || gentleScroll() }
+                    shot("$pass-6-settings-never-selected")
+                }
+                finish()
+            }
+        } finally {
+            fixedIds.forEach { tasks.deleteFixedSchedule(UID, it) }
+            routineIds.forEach { routines.delete(UID, it) }
+            tomorrow?.let { preferences.saveDay(UID, it.toEpochDay(), com.tazer.taskorganizer.domain.DayAdjustments()) }
+            preferences.saveReminders(originalReminders)
+            theme.save(originalMode)
+            ThemePreference(context).saveAccent(TazerAccent.BLUE)
+            finish()
+        }
+    }
+
     /** Hari Ini's + is the one door for every schedule type (v2.0.1). */
     private fun openScheduleOption(label: String) {
         // Only Hari Ini carries the schedule +, so it doubles as the tab check.

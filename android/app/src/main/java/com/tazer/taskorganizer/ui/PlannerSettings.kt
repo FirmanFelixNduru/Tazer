@@ -39,6 +39,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.tazer.taskorganizer.data.UserKind
@@ -48,7 +49,7 @@ import com.tazer.taskorganizer.domain.ReminderSound
 import com.tazer.taskorganizer.timer.ReminderAlarms
 import com.tazer.taskorganizer.timer.ReminderPreview
 
-/** Notifikasi & Pengingat (v2.0.1): toggle, Mulai Ingatkan and Interval dropdowns with `Kustom`, and the sound dropdown with ▶ Tes. */
+/** Notifikasi & Pengingat (v2.0.2: Never and repeats past the start): toggle, Mulai Ingatkan and Interval dropdowns with `Kustom`, and the sound dropdown with ▶ Tes. */
 @Composable
 internal fun ReminderSetting(
     settings: ReminderSettings, permissionRefresh: Int, save: (ReminderSettings) -> Unit, requestNotifications: () -> Unit,
@@ -83,12 +84,18 @@ internal fun ReminderSetting(
         MinutesSetting("Mulai ingatkan", settings.leadMinutes, ReminderSchedule.LEAD_PRESETS, { "$it menit sebelumnya" }) {
             save(settings.copy(leadMinutes = it))
         }
-        MinutesSetting("Interval pengingat", settings.intervalMinutes, ReminderSchedule.INTERVAL_PRESETS, { "Setiap $it menit" }) {
+        MinutesSetting("Interval pengingat", settings.intervalMinutes, ReminderSchedule.INTERVAL_PRESETS, { "Setiap $it menit" },
+            never = "Never (Sekali saja / Tidak berulang)") {
             save(settings.copy(intervalMinutes = it))
         }
-        Text("Pengingat berulang tiap ${settings.intervalMinutes} menit mulai ${settings.leadMinutes} menit sebelum kegiatan, " +
-            "sampai kegiatan dimulai atau kamu menutupnya dari notifikasi.",
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(
+            if (settings.never) "Mode Never: hanya berbunyi 1x, ${settings.leadMinutes} menit sebelum kegiatan, tanpa pengulangan."
+            else "Mulai ${settings.leadMinutes} menit sebelum kegiatan, lalu tetap berbunyi setiap ${settings.intervalMinutes} menit " +
+                "meskipun melewati jam mulai, sampai kamu memulai sesi, menandai selesai, atau menggeser jadwal. " +
+                "Berhenti otomatis 2 jam setelah jadwal berakhir atau di akhir hari.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.testTag("reminder-behaviour"),
+        )
         Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             NeuDropdown("Variasi bunyi notifikasi", settings.sound.label, ReminderSound.entries.map { it.label },
                 { save(settings.copy(sound = ReminderSound.entries[it])) }, Modifier.weight(1f))
@@ -100,16 +107,26 @@ internal fun ReminderSetting(
     }
 }
 
-/** A minutes dropdown with presets and `✎ Kustom (1–180 menit)...` that saves at once or with `Terapkan`. */
+/**
+ * A minutes dropdown with presets and `✎ Kustom (1–180 menit)...` that saves at once or with `Terapkan`. With
+ * [never], the first entry saves [ReminderSchedule.NEVER] (v2.0.2).
+ */
 @Composable
-private fun MinutesSetting(label: String, current: Int, presets: List<Int>, text: (Int) -> String, save: (Int) -> Unit) {
-    var custom by rememberSaveable(label) { mutableStateOf(current !in presets) }
-    var typed by rememberSaveable(label, current) { mutableStateOf(current.toString()) }
+private fun MinutesSetting(
+    label: String, current: Int, presets: List<Int>, text: (Int) -> String, never: String? = null, save: (Int) -> Unit,
+) {
+    val isNever = never != null && current == ReminderSchedule.NEVER
+    var custom by rememberSaveable(label) { mutableStateOf(!isNever && current !in presets) }
+    var typed by rememberSaveable(label, current) { mutableStateOf(if (isNever) "" else current.toString()) }
     val parsed = ReminderSchedule.parseMinutes(typed)
+    val values = listOfNotNull(ReminderSchedule.NEVER.takeIf { never != null }) + presets
     Column {
-        NeuDropdown(label, if (custom) "Kustom · ${text(current)}" else text(current),
-            presets.map(text) + "✎ Kustom (1–180 menit)...", { index ->
-                if (index == presets.size) custom = true else { custom = false; save(presets[index]) }
+        NeuDropdown(label, when {
+            custom -> "Kustom · ${text(current)}"
+            isNever -> requireNotNull(never)
+            else -> text(current)
+        }, values.map { if (it == ReminderSchedule.NEVER) requireNotNull(never) else text(it) } + "✎ Kustom (1–180 menit)...", { index ->
+                if (index == values.size) custom = true else { custom = false; save(values[index]) }
             })
         if (custom) CustomValueBox(typed, { typed = it.filter(Char::isDigit).take(3) }, "Menit (1–180)", numeric = true,
             suffix = "menit", isError = typed.isNotBlank() && parsed == null, action = "Terapkan",

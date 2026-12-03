@@ -265,8 +265,7 @@ internal fun SettingsScreen(
             }
             val reminders = state.reminders
             SettingsGroup(TazerGlyph.Bell, "Notifikasi & Pengingat",
-                (if (reminders.enabled) "Ulangi tiap ${reminders.intervalMinutes} mnt" else "Pengingat mati") +
-                    " · ${reminders.sound.label} · $briefingText", notifications, { notifications = !notifications }) {
+"${reminders.summary} · $briefingText", notifications, { notifications = !notifications }) {
                 ReminderSetting(reminders, permissionRefresh, model::saveReminders, requestNotifications, showHeading = false)
                 HorizontalDivider(color = neu().outline.copy(alpha = .3f))
                 DailyBriefingSetting(permissionRefresh, requestNotifications)

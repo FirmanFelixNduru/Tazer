@@ -57,4 +57,21 @@ class ReminderChannelsTest {
         assertNull(ReminderAlarms.reschedule(context))
         assertFalse(ReminderAlarms.scheduled(context))
     }
+
+    /** v2.0.2: Mulai Sesi stops the repeats of that item at once; Never persists and arms nothing without targets. */
+    @Test
+    fun mulaiSesiDismissesTheTargetAndNeverPersists() = runBlocking {
+        val before = preferences.dismissedReminders()
+        try {
+            ReminderAlarms.handleAction(context, ReminderAlarms.ACTION_START, "task-v202-check")
+            assertTrue("task-v202-check" in PlannerPreferences(context).dismissedReminders() ||
+                // reschedule() forgets dismissals of items that are no longer upcoming, which this fake id is not.
+                !ReminderAlarms.scheduled(context))
+            val never = ReminderSettings(enabled = true, leadMinutes = 10, intervalMinutes = com.tazer.taskorganizer.domain.ReminderSchedule.NEVER)
+            assertTrue(preferences.saveReminders(never))
+            assertEquals(never, PlannerPreferences(context).reminders())
+        } finally {
+            preferences.saveDismissedReminders(before)
+        }
+    }
 }

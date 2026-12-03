@@ -52,9 +52,14 @@ internal object ReminderAlarms {
     const val ACTION_FIRE = "com.tazer.taskorganizer.reminder.FIRE"
     const val ACTION_DISMISS = "com.tazer.taskorganizer.reminder.DISMISS"
     const val ACTION_DONE = "com.tazer.taskorganizer.reminder.DONE"
+    /** Mulai Sesi (v2.0.2): stops the repeats of one item; a routine is marked started for its date. */
+    const val ACTION_START = "com.tazer.taskorganizer.reminder.START"
+    /** Extra on the MainActivity intent of `Mulai Sesi`: the reminder target to stop. */
+    const val EXTRA_START_TARGET = "com.tazer.taskorganizer.reminder.START_TARGET"
     const val EXTRA_TARGET = "target"
     private const val REQUEST_ALARM = 4200
     private const val NOTIFICATION_BASE = 4300
+    private const val START_REQUEST_OFFSET = 20_000
     private const val HORIZON_MS = 24 * 60 * 60_000L
     private const val TAG = "TazerReminders"
     private val lock = Mutex()
@@ -98,7 +103,11 @@ internal object ReminderAlarms {
         return granted && manager.areNotificationsEnabled()
     }
 
-    /** Upcoming items of the active owner within 24 hours: fixed blocks, timed events, routines and focus sessions. */
+    /**
+     * Items of the active owner within 24 hours: fixed blocks, timed events, routines and focus sessions. Routines
+     * and focus work that are not started, done or moved stay a target past their start until the safety stop
+     * ([ReminderSchedule.repeatUntil]); fixed blocks and events end at their start.
+     */
     suspend fun targets(context: Context, now: Long): List<ReminderTarget> {
         val runtime = FocusRuntime.get(context)
         val uid = runtime.widgetOwnerUid() ?: return emptyList()
@@ -119,16 +128,26 @@ internal object ReminderAlarms {
             val layers = DailyPlanner.dayLayers(day, rules, events, routines, snapshot.bufferMinutes, adjustments)
             fun start(minute: Int) = Scheduler.localBlock(day, zone, minute, minOf(minute + 1, 1440))?.startAt
             val epoch = day.toEpochDay()
+            val dayEnd = day.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
             layers.fixed.mapNotNull { (rule, block) -> start(block.start)?.let { ReminderTarget("fixed-${rule.id}-$epoch", rule.label, "Jadwal Tetap", it) } } +
                 layers.events.mapNotNull { (event, block) -> start(block.start)?.let { ReminderTarget("event-${event.id}-$epoch", event.title, "Acara", it) } } +
-                layers.routines.placed.filter { it.routine.id !in adjustments.doneRoutines }.mapNotNull { placed ->
-                    start(placed.block.start)?.let { ReminderTarget("routine-${placed.routine.id}-$epoch", placed.routine.title, "Rutinitas", it) }
+                layers.routines.placed.filter { it.routine.id !in adjustments.doneRoutines && it.routine.id !in adjustments.startedRoutines }.mapNotNull { placed ->
+                    start(placed.block.start)?.let {
+                        val end = Scheduler.localBlock(day, zone, placed.block.start, placed.block.end)?.endAt ?: it
+                        ReminderTarget("routine-${placed.routine.id}-$epoch", placed.routine.title, "Rutinitas", it,
+                            ReminderSchedule.repeatUntil(it, end, dayEnd))
+                    }
                 }
         }
         val sessions = repository.observeWorkSessions(uid).first().filter { it.state == WorkSessionState.PENDING }.mapNotNull { session ->
-            titles[session.taskId]?.let { ReminderTarget("task-${session.id}", it, "Tugas", session.plannedStartAt) }
+            val dayEnd = Instant.ofEpochMilli(session.plannedStartAt).atZone(zone).toLocalDate().plusDays(1)
+                .atStartOfDay(zone).toInstant().toEpochMilli()
+            titles[session.taskId]?.let {
+                ReminderTarget("task-${session.id}", it, "Tugas", session.plannedStartAt,
+                    ReminderSchedule.repeatUntil(session.plannedStartAt, session.plannedEndAt, dayEnd), session.revision)
+            }
         }
-        return (layered + sessions).filter { it.startAt in (now + 1)..(now + HORIZON_MS) }
+        return (layered + sessions).filter { maxOf(it.startAt, it.repeatUntil) > now && it.startAt <= now + HORIZON_MS }
     }
 
     /** Re-arms the single reminder alarm from the saved settings. Safe to call repeatedly. */
@@ -174,7 +193,6 @@ internal object ReminderAlarms {
     }
 
     private fun post(context: Context, target: ReminderTarget, sound: ReminderSound, now: Long) {
-        val minutes = ((target.startAt - now + 59_999) / 60_000).coerceAtLeast(0)
         val zone = ZoneId.systemDefault()
         val time = DateTimeFormatter.ofPattern("HH:mm").format(Instant.ofEpochMilli(target.startAt).atZone(zone))
         val id = NOTIFICATION_BASE + (target.id.hashCode() and 0x3FFF)
@@ -186,12 +204,17 @@ internal object ReminderAlarms {
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setContentTitle(target.title)
-            .setContentText("${target.kind} mulai $time · $minutes menit lagi")
+            .setContentText(ReminderSchedule.message(target, now, time))
+            .setStyle(NotificationCompat.BigTextStyle().bigText(ReminderSchedule.message(target, now, time)))
             .setContentIntent(PendingIntent.getActivity(context, id, open, PendingIntent.FLAG_IMMUTABLE))
             .setAutoCancel(true)
-            .setTimeoutAfter((target.startAt - now).coerceAtLeast(60_000))
-            .addAction(0, "Tutup pengingat", action(context, ACTION_DISMISS, target.id, id))
+            .setTimeoutAfter((maxOf(target.startAt, target.repeatUntil) - now).coerceAtLeast(5 * 60_000L))
+        startIntent(context, target)?.let { start ->
+            builder.addAction(0, "Mulai Sesi", PendingIntent.getActivity(context, id + START_REQUEST_OFFSET, start,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
+        }
         if (target.id.startsWith("routine-")) builder.addAction(0, "Selesai", action(context, ACTION_DONE, target.id, id))
+        builder.addAction(0, "Tutup", action(context, ACTION_DISMISS, target.id, id))
         try {
             context.getSystemService(NotificationManager::class.java).notify(id, builder.build())
         } catch (denied: SecurityException) {
@@ -199,18 +222,41 @@ internal object ReminderAlarms {
         }
     }
 
-    /** Stops the repeats of one item; Selesai on a routine also marks it done for that date. */
+    /**
+     * `Mulai Sesi` opens Tazer: a task on its focus timer, a routine on Hari Ini. MainActivity then stops the repeats
+     * with [ACTION_START]. Fixed blocks and events cannot be started and get no such action.
+     */
+    private fun startIntent(context: Context, target: ReminderTarget): Intent? {
+        if (target.repeatUntil <= target.startAt) return null
+        val intent = when {
+            target.id.startsWith("task-") -> {
+                val runtime = FocusRuntime.get(context)
+                val uid = runtime.widgetOwnerUid() ?: return null
+                runtime.widgetFocusIntent(FocusLink(uid, target.id.removePrefix("task-"), target.revision ?: return null, FocusLinkKind.REMINDER))
+            }
+            target.id.startsWith("routine-") -> Intent(context, MainActivity::class.java).setAction(FocusWidget.ACTION_OPEN_SCHEDULE)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            else -> return null
+        }
+        return intent.putExtra(EXTRA_START_TARGET, target.id)
+    }
+
+    /**
+     * Stops the repeats of one item at once: Tutup and Mulai Sesi dismiss it, Selesai also marks a routine done and
+     * Mulai Sesi marks a routine started for that date.
+     */
     suspend fun handleAction(context: Context, action: String, targetId: String) {
         val preferences = PlannerPreferences(context)
         preferences.saveDismissedReminders(preferences.dismissedReminders() + targetId)
         context.getSystemService(NotificationManager::class.java).cancel(NOTIFICATION_BASE + (targetId.hashCode() and 0x3FFF))
-        if (action == ACTION_DONE) {
+        if (action == ACTION_DONE || action == ACTION_START) {
             val parts = Regex("routine-(.+)-(-?\\d+)").matchEntire(targetId)?.groupValues
             val uid = FocusRuntime.get(context).widgetOwnerUid()
             if (parts != null && uid != null) {
                 val day = parts[2].toLong()
                 val current = preferences.day(uid, day)
-                preferences.saveDay(uid, day, current.copy(doneRoutines = current.doneRoutines + parts[1]))
+                preferences.saveDay(uid, day, if (action == ACTION_DONE) current.copy(doneRoutines = current.doneRoutines + parts[1])
+                    else current.copy(startedRoutines = current.startedRoutines + parts[1]))
             }
         }
         reschedule(context)
@@ -274,7 +320,7 @@ class ReminderReceiver : BroadcastReceiver() {
                             ReminderAlarms.deliver(application)
                             ReminderAlarms.reschedule(application)
                         }
-                        ReminderAlarms.ACTION_DISMISS, ReminderAlarms.ACTION_DONE ->
+                        ReminderAlarms.ACTION_DISMISS, ReminderAlarms.ACTION_DONE, ReminderAlarms.ACTION_START ->
                             intent.getStringExtra(ReminderAlarms.EXTRA_TARGET)?.let { ReminderAlarms.handleAction(application, action, it) }
                     }
                 }
