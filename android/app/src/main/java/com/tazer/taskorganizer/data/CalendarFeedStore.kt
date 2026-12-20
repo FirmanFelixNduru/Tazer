@@ -36,9 +36,15 @@ class CalendarFeedStore(context: Context) {
             connection.instanceFollowRedirects = false
             check(connection.responseCode == 200) { "feed status" }
             connection.inputStream.use { input ->
-                val bytes = input.readNBytes(MAX_BYTES + 1)
-                check(bytes.size <= MAX_BYTES) { "feed too large" }
-                bytes
+                val out = java.io.ByteArrayOutputStream()
+                val buffer = ByteArray(8 * 1024)
+                while (true) {
+                    val read = input.read(buffer)
+                    if (read < 0) break
+                    out.write(buffer, 0, read)
+                    check(out.size() <= MAX_BYTES) { "feed too large" }
+                }
+                out.toByteArray()
             }
         } finally {
             connection.disconnect()

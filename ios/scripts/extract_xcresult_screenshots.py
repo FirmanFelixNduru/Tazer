@@ -16,18 +16,26 @@ EXPECTED_PREFIXES = (
     "light_tasks",
     "light_calendar",
     "light_settings",
+    "light_busy",
+    "light_daymode",
+    "light_review",
+    "light_calendar_integration",
     "dark_today",
     "dark_raise_step1",
     "dark_raise_step2",
     "dark_tasks",
     "dark_calendar",
     "dark_settings",
+    "dark_busy",
+    "dark_daymode",
+    "dark_review",
+    "dark_calendar_integration",
 )
 
 
 def match_key(name: str) -> str | None:
     lower = name.lower()
-    for key in EXPECTED_PREFIXES:
+    for key in sorted(EXPECTED_PREFIXES, key=len, reverse=True):
         if lower.startswith(key):
             return key
     return None
