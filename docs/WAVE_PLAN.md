@@ -112,6 +112,12 @@ Tempel awalan itu sebelum instruksi peran. Lead memakai model yang ditetapkan pa
 2. JVM menguji sebelum celah, di tengah celah sebelum dan sesudah jeda, sisa tipis dengan peringatan overflow, tepat/lewat akhir celah, serta tanggal mendatang dan lampau. Instrumented di HP `f27c063e` menguji celah berjalan (tombol, `Sisa`, Ya, Kembalikan) dan celah yang sudah lewat (tanpa tombol); paket `.debug` dan `.debug.test` dihapus setelahnya.
 3. Build APK signed 2.0.3 kode 20 dengan keystore yang sama, `apksigner verify`, lint debug/release 0 error, dan secret scan. Uji upgrade in-place 2.0.2 → 2.0.3 hanya dengan `install -r`, ambil screenshot komposit Light dan Dark, lalu publikasikan rilis.
 
+## Gate rilis iOS 2.0.3
+
+1. `ios/` mengikuti paritas Android 2.0.3 ([arsitektur](IOS_ARCHITECTURE.md)); Android, backend, dan `tazer-db` tidak berubah.
+2. CI macOS hijau: XCTest, XCUITest Light/Dark, komposit visual, build arm64, IPA terverifikasi bebas entitlement berbayar, secret scan.
+3. IPA dirilis sebagai pre-release `ios-v2.0.3` agar `releases/latest` Android tetap utuh. Belum diuji di iPhone fisik.
+
 ## Template handoff
 
 1. **Wave [N] — Langkah [X] dari [Y] (~[Z] menit).** [Aksi atau hasil inti, model dan effort aktual.]
