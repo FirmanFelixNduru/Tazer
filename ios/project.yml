@@ -1,0 +1,79 @@
+name: Tazer
+options:
+  bundleIdPrefix: com.tazer
+  deploymentTarget:
+    iOS: "16.0"
+  xcodeVersion: "15.4"
+  generateEmptyDirectories: false
+  createIntermediateGroups: true
+
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    IPHONEOS_DEPLOYMENT_TARGET: "16.0"
+    TARGETED_DEVICE_FAMILY: "1"
+    SUPPORTS_MACCATALYST: NO
+    MARKETING_VERSION: "2.0.3"
+    CURRENT_PROJECT_VERSION: "20"
+    DEVELOPMENT_TEAM: ""
+    CODE_SIGN_STYLE: Manual
+    CODE_SIGNING_ALLOWED: NO
+    CODE_SIGNING_REQUIRED: NO
+    CODE_SIGN_IDENTITY: ""
+    PROVISIONING_PROFILE_SPECIFIER: ""
+    ENABLE_BITCODE: NO
+    TAZER_SUPABASE_URL: ""
+    TAZER_SUPABASE_PUBLISHABLE_KEY: ""
+    TAZER_BACKEND_URL: ""
+
+targets:
+  Tazer:
+    type: application
+    platform: iOS
+    deploymentTarget: "16.0"
+    sources:
+      - path: Tazer/Sources
+      - path: Tazer/Resources/Assets.xcassets
+      - path: Tazer/Resources/Sounds
+        buildPhase: resources
+    settings:
+      base:
+        PRODUCT_NAME: Tazer
+        PRODUCT_BUNDLE_IDENTIFIER: com.tazer.taskorganizer
+        INFOPLIST_FILE: Tazer/Info.plist
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        LD_RUNPATH_SEARCH_PATHS: "$(inherited) @executable_path/Frameworks"
+        SWIFT_EMIT_LOC_STRINGS: NO
+    scheme:
+      testTargets:
+        - TazerTests
+        - TazerUITests
+
+  TazerTests:
+    type: bundle.unit-test
+    platform: iOS
+    deploymentTarget: "16.0"
+    sources:
+      - path: TazerTests
+    dependencies:
+      - target: Tazer
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.tazer.taskorganizer.tests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/Tazer.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Tazer"
+        BUNDLE_LOADER: "$(TEST_HOST)"
+
+  TazerUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    deploymentTarget: "16.0"
+    sources:
+      - path: TazerUITests
+    dependencies:
+      - target: Tazer
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.tazer.taskorganizer.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: Tazer

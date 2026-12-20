@@ -1,0 +1,233 @@
+name: iOS Build, Test & Unsigned IPA
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "ios/**"
+      - ".github/workflows/ios-build.yml"
+  pull_request:
+    paths:
+      - "ios/**"
+      - ".github/workflows/ios-build.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ios-build-and-verify:
+    runs-on: macos-latest
+    timeout-minutes: 35
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Show Xcode & install XcodeGen + Pillow
+        run: |
+          xcodebuild -version
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            brew install xcodegen
+          fi
+          xcodegen --version
+          python3 -m pip install --quiet pillow
+
+      - name: Generate Xcode project via XcodeGen
+        run: |
+          cd ios
+          xcodegen generate --spec project.yml
+
+      - name: Select and boot available iPhone Simulator
+        id: sim
+        run: |
+          UDID=$(python3 - <<'PY'
+          import json, subprocess, sys
+          raw = subprocess.check_output(["xcrun", "simctl", "list", "devices", "available", "-j"], text=True)
+          data = json.loads(raw)
+          candidates = []
+          for runtime, devs in data.get("devices", {}).items():
+              if "iOS" not in runtime:
+                  continue
+              for d in devs:
+                  if d.get("isAvailable") and "iPhone" in d.get("name", ""):
+                      # Prefer modern iPhone models (16, 15, 17, etc.)
+                      score = 0
+                      for model, s in [("iPhone 16 Pro", 50), ("iPhone 16", 45), ("iPhone 15 Pro", 40), ("iPhone 15", 35), ("iPhone 17", 55)]:
+                          if d["name"] == model:
+                              score = s
+                              break
+                      candidates.append((runtime, score, d["name"], d["udid"]))
+          if not candidates:
+              sys.exit("No available iPhone Simulator found")
+          candidates.sort(key=lambda x: (x[0], x[1]), reverse=True)
+          chosen = candidates[0]
+          print(f"Selected simulator: {chosen[2]} ({chosen[0]}) -> {chosen[3]}", file=sys.stderr)
+          print(chosen[3])
+          PY
+          )
+          echo "udid=$UDID" >> "$GITHUB_OUTPUT"
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b
+
+      - name: Run XCTest Unit Tests
+        run: |
+          set -o pipefail
+          xcodebuild test \
+            -project ios/Tazer.xcodeproj \
+            -scheme Tazer \
+            -destination "platform=iOS Simulator,id=${{ steps.sim.outputs.udid }}" \
+            -only-testing:TazerTests \
+            CODE_SIGNING_ALLOWED=NO \
+            | tee ios/unit-tests.log
+
+      - name: Run XCUITest Light & Dark Screenshot Suite
+        run: |
+          set -o pipefail
+          rm -rf ios/build/UITests.xcresult
+          mkdir -p ios/build
+          xcodebuild test \
+            -project ios/Tazer.xcodeproj \
+            -scheme Tazer \
+            -destination "platform=iOS Simulator,id=${{ steps.sim.outputs.udid }}" \
+            -only-testing:TazerUITests \
+            -resultBundlePath ios/build/UITests.xcresult \
+            CODE_SIGNING_ALLOWED=NO \
+            | tee ios/ui-tests.log
+
+      - name: Extract Simulator Screenshots & Stitch Verification Composite
+        run: |
+          python3 ios/scripts/extract_xcresult_screenshots.py \
+            ios/build/UITests.xcresult \
+            ios/build/screenshots
+          python3 ios/scripts/stitch_screenshots.py \
+            ios/build/screenshots \
+            ios/build/Tazer-iOS-v2.0.3-verification-composite.png
+
+      - name: Build Unsigned Release Device App (iphoneos arm64)
+        env:
+          TAZER_SUPABASE_URL: ${{ vars.TAZER_SUPABASE_URL }}
+          TAZER_SUPABASE_PUBLISHABLE_KEY: ${{ vars.TAZER_SUPABASE_PUBLISHABLE_KEY }}
+          TAZER_BACKEND_URL: ${{ vars.TAZER_BACKEND_URL }}
+        run: |
+          set -o pipefail
+          xcodebuild build \
+            -project ios/Tazer.xcodeproj \
+            -scheme Tazer \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath ios/build/DerivedData \
+            ARCHS=arm64 \
+            ONLY_ACTIVE_ARCH=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            PROVISIONING_PROFILE_SPECIFIER="" \
+            DEVELOPMENT_TEAM="" \
+            "TAZER_SUPABASE_URL=${TAZER_SUPABASE_URL:-}" \
+            "TAZER_SUPABASE_PUBLISHABLE_KEY=${TAZER_SUPABASE_PUBLISHABLE_KEY:-}" \
+            "TAZER_BACKEND_URL=${TAZER_BACKEND_URL:-}"
+
+      - name: Package Unsigned IPA & SHA-256 Checksum
+        run: |
+          APP_PATH="ios/build/DerivedData/Build/Products/Release-iphoneos/Tazer.app"
+          test -d "$APP_PATH"
+          rm -rf ios/build/Payload ios/build/Tazer-iOS-v2.0.3.ipa ios/build/SHA256SUMS.txt
+          mkdir -p ios/build/Payload
+          cp -R "$APP_PATH" ios/build/Payload/Tazer.app
+          (cd ios/build && zip -qr Tazer-iOS-v2.0.3.ipa Payload)
+          (cd ios/build && shasum -a 256 Tazer-iOS-v2.0.3.ipa > SHA256SUMS.txt)
+          cat ios/build/SHA256SUMS.txt
+
+      - name: Verify IPA Structure, arm64, 6 WAV Sounds & Zero Paid Entitlements
+        run: |
+          python3 - <<'PY'
+          import plistlib, re, subprocess, wave, zipfile
+          from pathlib import Path
+
+          ipa = Path("ios/build/Tazer-iOS-v2.0.3.ipa")
+          assert ipa.exists() and ipa.stat().st_size > 100_000, "IPA missing or too small"
+
+          with zipfile.ZipFile(ipa, "r") as zf:
+              names = set(zf.namelist())
+              assert "Payload/Tazer.app/Info.plist" in names, "Missing Info.plist"
+              assert "Payload/Tazer.app/Tazer" in names, "Missing main executable"
+
+              plist = plistlib.loads(zf.read("Payload/Tazer.app/Info.plist"))
+              assert plist.get("CFBundleIdentifier") == "com.tazer.taskorganizer", f"Unexpected bundle id: {plist.get('CFBundleIdentifier')}"
+              assert plist.get("CFBundleShortVersionString") == "2.0.3", f"Unexpected version: {plist.get('CFBundleShortVersionString')}"
+              assert plist.get("MinimumOSVersion") == "16.0", f"Unexpected MinimumOSVersion: {plist.get('MinimumOSVersion')}"
+
+              expected_wavs = [
+                  "reminder_default.wav",
+                  "reminder_chime.wav",
+                  "reminder_bell.wav",
+                  "reminder_pulse.wav",
+                  "reminder_marimba.wav",
+                  "tazer_ringbell.wav",
+              ]
+              for wav_name in expected_wavs:
+                  entry = f"Payload/Tazer.app/{wav_name}"
+                  assert entry in names, f"Missing WAV in IPA: {entry}"
+                  tmp = Path("ios/build") / f"_check_{wav_name}"
+                  tmp.write_bytes(zf.read(entry))
+                  with wave.open(str(tmp), "rb") as w:
+                      dur = w.getnframes() / w.getframerate()
+                      assert w.getcomptype() == "NONE", f"{wav_name} is not linear PCM"
+                      assert dur <= 30.0, f"{wav_name} exceeds 30s ({dur:.2f}s)"
+                  tmp.unlink()
+
+              # Verify no embedded mobileprovision or paid entitlement plists inside IPA
+              for n in names:
+                  assert not n.endswith(".mobileprovision"), f"Unexpected provisioning profile: {n}"
+                  assert not n.endswith(".entitlements"), f"Unexpected entitlements file: {n}"
+
+          # Verify arm64 architecture
+          lipo = subprocess.check_output(["lipo", "-info", "ios/build/Payload/Tazer.app/Tazer"], text=True).strip()
+          print("lipo:", lipo)
+          assert "arm64" in lipo, f"Binary is not arm64: {lipo}"
+
+          # Verify zero paid entitlements in Mach-O binary
+          binary_bytes = Path("ios/build/Payload/Tazer.app/Tazer").read_bytes()
+          forbidden_entitlements = [
+              b"aps-environment",
+              b"com.apple.developer.icloud",
+              b"com.apple.developer.applesignin",
+              b"com.apple.security.application-groups",
+          ]
+          for token in forbidden_entitlements:
+              assert token not in binary_bytes, f"Forbidden paid entitlement found in binary: {token}"
+
+          # Secret scan over ios/ sources and Info.plist
+          secret_patterns = [
+              re.compile(r"sb_secret_[A-Za-z0-9_-]{10,}"),
+              re.compile(r"service_role"),
+              re.compile(r"AIzaSy[A-Za-z0-9_-]{20,}"),
+              re.compile(r"gsk_[A-Za-z0-9_-]{20,}"),
+              re.compile(r"-----BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY-----"),
+          ]
+          for p in Path("ios").rglob("*"):
+              if not p.is_file() or "build" in p.parts or p.suffix in (".wav", ".png"):
+                  continue
+              text = p.read_text(encoding="utf-8", errors="ignore")
+              for pat in secret_patterns:
+                  assert not pat.search(text), f"Secret pattern {pat.pattern} matched in {p}"
+
+          print("ALL IPA STRUCTURE, WAV, ARM64, ENTITLEMENT, AND SECRET CHECKS PASSED!")
+          PY
+
+      - name: Upload Unsigned IPA & Checksum Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Tazer-iOS-v2.0.3-ipa
+          path: |
+            ios/build/Tazer-iOS-v2.0.3.ipa
+            ios/build/SHA256SUMS.txt
+          retention-days: 30
+
+      - name: Upload Visual Verification Composite Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Tazer-iOS-v2.0.3-verification-composite
+          path: ios/build/Tazer-iOS-v2.0.3-verification-composite.png
+          retention-days: 30

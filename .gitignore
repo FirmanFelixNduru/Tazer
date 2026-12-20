@@ -39,3 +39,10 @@ graphify-out/*
 
 # Watermarked stock preview (Depositphotos 522540032): kept locally as a reference, not redistributed.
 docs/references/app-ui-neumorphic-mobile-reference.jpg
+
+# iOS / XcodeGen generated artifacts
+ios/Tazer.xcodeproj/
+*.ipa
+*.xcresult
+ios/*.log
+DerivedData/
