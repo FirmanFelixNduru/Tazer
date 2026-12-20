@@ -118,6 +118,12 @@ Tempel awalan itu sebelum instruksi peran. Lead memakai model yang ditetapkan pa
 2. CI macOS hijau: XCTest, XCUITest Light/Dark, komposit visual, build arm64, IPA terverifikasi bebas entitlement berbayar, secret scan.
 3. IPA dirilis sebagai pre-release `ios-v2.0.3` agar `releases/latest` Android tetap utuh. Belum diuji di iPhone fisik.
 
+## Gate rilis 2.1.0 (Android `versionCode = 21` dan iOS `ios-v2.1.0`)
+
+1. Empat fitur dengan paritas Android dan iOS: Lagi Sibuk + Kembalikan, langganan Google Calendar iCal gratis, Preset Hari, Refleksi Mingguan dengan Saran Kalibrasi.
+2. Bukti: tes backend, JVM Android (termasuk `BusyShiftTest`, `DayModeTest`, `WeeklyReviewTest`, `CalendarFeedUrlTest`), XCTest `V210Tests`, XCUITest Light dan Dark, lint, secret scan git/APK/IPA, upgrade in-place `v2.0.3 → v2.1.0` di HP uji lewat `adb install -r`.
+3. Android dirilis sebagai `v2.1.0` (`releases/latest`); iOS sebagai pre-release `ios-v2.1.0` agar `releases/latest` Android tetap utuh. `altstore-source.json` terbarui otomatis ke `2.1.0`.
+
 ## Template handoff
 
 1. **Wave [N] — Langkah [X] dari [Y] (~[Z] menit).** [Aksi atau hasil inti, model dan effort aktual.]

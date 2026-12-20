@@ -14,16 +14,20 @@ internal class PlannerLayerSource(private val database: TazerDatabase, private v
         val zone = ZoneId.of(profile.zoneId)
         val dao = database.routineDao()
         val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
-        val snapshot = preferences.snapshot(uid, today.toEpochDay())
+        val snapshot = preferences.snapshot(uid, today.toEpochDay(), profile.activeStartMinute, profile.activeEndMinute)
         val rules = database.tazerDao().findFixedSchedules(uid).map {
             ScheduleRule(it.id, it.label, it.dayOfWeek, it.startMinute, it.endMinute)
         }
         val blocks = DailyPlanner.reservedBlocks(
             now, zone, rules, dao.findEvents(uid).map(CalendarEvent::toSpec), dao.findRoutines(uid).map(Routine::toSpec),
-            snapshot.bufferMinutes, snapshot.days,
+            snapshot.effectiveBuffer(today.toEpochDay()), snapshot.days, snapshot.paramsFor(today.toEpochDay()).deferLowRoutines,
         )
         val notBefore = DailyPlanner.taskNotBefore(tasks, today, zone, snapshot.day(today.toEpochDay()))
-        return PlannerLayers(blocks, snapshot.bufferMinutes, notBefore)
+        val mode = snapshot.paramsFor(today.toEpochDay())
+        return PlannerLayers(
+            blocks, mode.bufferMinutes, notBefore, mode.activeStartMinute, mode.activeEndMinute, mode.preset,
+            snapshot.calibrationFactor,
+        )
     }
 }
 

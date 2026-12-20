@@ -29,8 +29,9 @@ public struct CalendarView: View {
                 rules: rules,
                 events: events,
                 routines: routines,
-                bufferMinutes: appStore.workspace.bufferMinutes,
-                adjustments: appStore.workspace.adjustments(for: date.epochDay)
+                bufferMinutes: appStore.workspace.effectiveBuffer(for: date.epochDay),
+                adjustments: appStore.workspace.adjustments(for: date.epochDay),
+                deferLow: appStore.workspace.dayModeParams(for: date.epochDay).deferLowRoutines
             )
             for (r, b) in layers.fixed {
                 entries.append(AgendaEntry(key: "fx-\(r.id)-\(d)", date: date, kind: .fixed, title: r.label, startMinute: b.start, endMinute: b.end))

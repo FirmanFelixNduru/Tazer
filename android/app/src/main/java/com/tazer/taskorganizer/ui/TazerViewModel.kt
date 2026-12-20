@@ -25,7 +25,13 @@ import com.tazer.taskorganizer.data.RoutineDraft
 import com.tazer.taskorganizer.data.RoutineRepository
 import com.tazer.taskorganizer.data.UserKind
 import com.tazer.taskorganizer.data.toSpec
+import com.tazer.taskorganizer.domain.BusyMode
+import com.tazer.taskorganizer.domain.BusyShift
+import com.tazer.taskorganizer.domain.CalendarFeedUrl
 import com.tazer.taskorganizer.domain.DayAdjustments
+import com.tazer.taskorganizer.domain.DayMode
+import com.tazer.taskorganizer.domain.ScheduleRule
+import com.tazer.taskorganizer.data.CalendarFeedStore
 import com.tazer.taskorganizer.domain.MinuteBlock
 import com.tazer.taskorganizer.domain.ReminderSettings
 import com.tazer.taskorganizer.data.CalendarRepository
@@ -116,6 +122,20 @@ data class TazerState(
     /** Transition buffer, quick profile, categories and Atur Ulang adjustments of the owner. */
     val planner: PlannerSnapshot = PlannerSnapshot(),
     val reminders: ReminderSettings = ReminderSettings(),
+    /** Lagi Sibuk (v2.1.0): the last shift, so the Kembalikan button can undo it in one tap. */
+    val busyUndo: BusyUndo? = null,
+    /** Google Calendar feed (v2.1.0): whether an address is saved on this device, and the last sync time. */
+    val calendarFeed: Boolean = false,
+    val calendarFeedSyncedAt: Long = 0L,
+)
+
+/** What Kembalikan restores after Lagi Sibuk: both dates' adjustments and the focus hold of the profile. */
+data class BusyUndo(
+    val epochDay: Long,
+    val today: DayAdjustments,
+    val tomorrow: DayAdjustments,
+    val previousBusyUntil: Long?,
+    val moved: Int,
 )
 
 data class FocusTarget(val id: String, val requestExtension: Boolean = false)
@@ -160,6 +180,7 @@ class TazerViewModel internal constructor(
     private val backups: BackupRepository? = null,
     private val routineRepository: RoutineRepository? = null,
     private val planner: PlannerPreferences? = null,
+    private val feeds: CalendarFeedStore? = null,
 ) : ViewModel() {
     private val _state = MutableStateFlow(TazerState())
     val state = _state.asStateFlow()
@@ -754,7 +775,8 @@ class TazerViewModel internal constructor(
             planner = planner?.snapshot(uid, LocalDate.now().toEpochDay()) ?: PlannerSnapshot(),
             reminders = planner?.reminders() ?: ReminderSettings(),
             recovery = false, cloudSyncing = false, cloudStatus = if (cloudEnabled) "Menunggu koneksi." else null,
-            courseColors = colors?.read(uid).orEmpty()) }
+            courseColors = colors?.read(uid).orEmpty(),
+            calendarFeed = feeds?.url(uid) != null, calendarFeedSyncedAt = feeds?.lastSyncAt(uid) ?: 0L) }
         focus.activate(uid)
         rebuild(uid)
         ownerJob = viewModelScope.launch {
@@ -770,6 +792,7 @@ class TazerViewModel internal constructor(
                     profile?.let { Workspace(it, tasks, fixed, sessions, events, subtasks, routines) }
                 }.collect { snapshot ->
                     _state.update { if (it.uid == uid) it.copy(data = snapshot) else it }
+                    publishPlanner(uid)
                 }
             }
             launch {
@@ -781,6 +804,14 @@ class TazerViewModel internal constructor(
                     val zone = current.data?.profile?.let { ZoneId.of(it.zoneId) } ?: continue
                     _state.update { if (it.uid == uid) it.copy(now = refreshed) else it }
                     if (localDate(current.now, zone) != localDate(refreshed, zone)) rebuild(uid)
+                }
+            }
+            launch {
+                // Google Calendar feed: refresh when the app opens and then every 30 minutes while it stays open.
+                delay(3_000L)
+                while (true) {
+                    if (_state.value.uid == uid) syncCalendarFeed(quiet = true)
+                    delay(30 * 60_000L)
                 }
             }
             if (cloudEnabled) {
@@ -860,7 +891,8 @@ class TazerViewModel internal constructor(
 
     private fun plannerSnapshot(uid: String): PlannerSnapshot {
         val store = planner ?: return PlannerSnapshot()
-        return store.snapshot(uid, LocalDate.now(currentZone()).toEpochDay())
+        val profile = _state.value.data?.profile
+        return store.snapshot(uid, LocalDate.now(currentZone()).toEpochDay(), profile?.activeStartMinute ?: 480, profile?.activeEndMinute ?: 1320)
     }
 
     private fun currentZone(): ZoneId =
@@ -976,7 +1008,7 @@ class TazerViewModel internal constructor(
         val started = current?.startedRoutines.orEmpty()
         val profile = workspace.profile
         val busy = (profile.busyUntilAt ?: 0L) > System.currentTimeMillis()
-        updateDay(today, rebuildPlan = !busy) { DayAdjustments(earliestMinute = minute, doneRoutines = done, startedRoutines = started) }
+        updateDay(today, rebuildPlan = !busy) { DayAdjustments(earliestMinute = minute, doneRoutines = done, startedRoutines = started, mode = current?.mode) }
         if (busy) change { owner ->
             repository.saveProfile(owner, profile.zoneId, profile.activeStartMinute, profile.activeEndMinute, null)
             true
@@ -1009,6 +1041,8 @@ class TazerViewModel internal constructor(
 
     fun setRoutineDone(id: String, epochDay: Long, done: Boolean) {
         updateDay(epochDay) { it.copy(doneRoutines = if (done) it.doneRoutines + id else it.doneRoutines - id) }
+        _state.value.uid?.let { uid -> planner?.let { it.saveRoutineDone(uid, epochDay, it.day(uid, epochDay).doneRoutines.size) } }
+        _state.value.uid?.let(::publishPlanner)
         if (done) viewModelScope.launch { focus.stopReminder("routine-$id-$epochDay") }
     }
 
@@ -1037,6 +1071,134 @@ class TazerViewModel internal constructor(
     fun restoreRaised(epochDay: Long, routineIds: Set<String>, taskIds: Set<String>) {
         updateDay(epochDay) { com.tazer.taskorganizer.domain.TimelineGaps.restore(it, routineIds, taskIds) }
         showMessage("Jadwal dikembalikan.")
+    }
+
+    // ---- v2.1.0 · Lagi Sibuk, Preset Hari, Refleksi Mingguan, Google Calendar -------------------------------
+
+    /**
+     * Lagi Sibuk / Jadwal Molor: one tap that pushes flexible routines and focus work after [mode]'s window and moves
+     * what no longer fits to tomorrow. Fixed schedules and events never move. [undoBusy] restores the previous state.
+     */
+    fun busyShift(mode: BusyMode, onSaved: () -> Unit = {}) {
+        val workspace = _state.value.data ?: return
+        val uid = _state.value.uid ?: return
+        val store = planner ?: return
+        val zone = currentZone()
+        val (today, minute) = nowMinute(zone)
+        val day = LocalDate.ofEpochDay(today)
+        val previousToday = store.day(uid, today)
+        val previousTomorrow = store.day(uid, today + 1)
+        val params = _state.value.planner.paramsFor(today)
+        val outcome = BusyShift.apply(
+            mode, day, minute, params.activeEndMinute,
+            workspace.fixed.map { ScheduleRule(it.id, it.label, it.dayOfWeek, it.startMinute, it.endMinute) },
+            workspace.events.map { it.toSpec() }, workspace.routines.map { it.toSpec() }, params.bufferMinutes,
+            previousToday, previousTomorrow,
+        )
+        val resumeAt = if (outcome.busyUntilMinute >= 1440) day.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+        else day.atStartOfDay(zone).plusMinutes(outcome.busyUntilMinute.toLong()).toInstant().toEpochMilli()
+        val undo = BusyUndo(today, previousToday, previousTomorrow, workspace.profile.busyUntilAt, outcome.movedToTomorrow.size)
+        store.saveDay(uid, today + 1, outcome.tomorrow)
+        store.saveDay(uid, today, outcome.today)
+        publishPlanner(uid)
+        deferFocus(resumeAt) {
+            _state.update { it.copy(busyUndo = undo) }
+            showMessage(
+                if (outcome.movedToTomorrow.isEmpty()) "Jadwal fleksibel digeser. Jadwal Tetap dan Acara tetap di tempatnya."
+                else "Jadwal digeser; ${outcome.movedToTomorrow.size} rutinitas pindah ke besok.",
+            )
+            onSaved()
+        }
+    }
+
+    /** Kembalikan: undoes the last [busyShift]. */
+    fun undoBusy() {
+        val undo = _state.value.busyUndo ?: return
+        val uid = _state.value.uid ?: return
+        val store = planner ?: return
+        val profile = _state.value.data?.profile ?: return
+        store.saveDay(uid, undo.epochDay + 1, undo.tomorrow)
+        store.saveDay(uid, undo.epochDay, undo.today)
+        _state.update { it.copy(busyUndo = null) }
+        publishPlanner(uid)
+        change { owner ->
+            repository.saveProfile(owner, profile.zoneId, profile.activeStartMinute, profile.activeEndMinute, undo.previousBusyUntil)
+            true
+        }
+        showMessage("Jadwal dikembalikan seperti sebelum Lagi Sibuk.")
+    }
+
+    fun dismissBusyUndo() = _state.update { it.copy(busyUndo = null) }
+
+    /** Preset Hari: [epochDay] null sets the default mode; otherwise just that date. Nothing is deleted. */
+    fun setDayMode(epochDay: Long?, mode: DayMode) {
+        val uid = _state.value.uid ?: return
+        val store = planner ?: return
+        if (epochDay == null) store.saveDefaultMode(uid, mode) else updateDay(epochDay, rebuildPlan = false) { it.copy(mode = mode) }
+        publishPlanner(uid)
+        viewModelScope.launch { rebuild(uid) }
+    }
+
+    /** Saran Kalibrasi: [factor] null turns the planner multiplier off. */
+    fun applyCalibration(factor: Double?) {
+        val uid = _state.value.uid ?: return
+        planner?.saveCalibrationFactor(uid, factor ?: 1.0)
+        publishPlanner(uid)
+        viewModelScope.launch { rebuild(uid) }
+        showMessage(if (factor == null) "Kalibrasi estimasi dimatikan." else "Kalibrasi ${(factor * 100).roundToInt()}% diterapkan ke Auto-Planner.")
+    }
+
+    /** Saves the private feed address on this device only; the address is never shown again in full. */
+    fun saveCalendarFeed(raw: String, onSaved: () -> Unit = {}) {
+        val uid = _state.value.uid ?: return
+        if (feeds?.save(uid, raw) != true) {
+            showMessage("Alamat harus berupa URL https atau webcal iCal (.ics) yang valid.")
+            return
+        }
+        _state.update { it.copy(calendarFeed = true, calendarFeedSyncedAt = 0L) }
+        onSaved()
+        syncCalendarFeed()
+    }
+
+    fun removeCalendarFeed() {
+        val uid = _state.value.uid ?: return
+        feeds?.remove(uid)
+        _state.update { it.copy(calendarFeed = false, calendarFeedSyncedAt = 0L) }
+        showMessage("Langganan Google Calendar dihapus dari perangkat. Acara yang sudah diimpor tetap ada.")
+    }
+
+    /** Downloads the subscribed feed and imports it through the .ics pipeline; UID-based ids skip duplicates. */
+    fun syncCalendarFeed(quiet: Boolean = false) {
+        val uid = _state.value.uid ?: return
+        val store = feeds ?: return
+        val url = store.url(uid) ?: return
+        if (_state.value.busy) return
+        runAction {
+            val bytes = try {
+                store.download(url)
+            } catch (failure: CancellationException) {
+                throw failure
+            } catch (_: Exception) {
+                if (!quiet) showMessage("Google Calendar belum dapat dibaca dari ${CalendarFeedUrl.redact(url)}. Periksa koneksi atau alamat.")
+                return@runAction
+            }
+            val preview = try {
+                calendar.previewIcs(uid) { bytes.inputStream() }
+            } catch (failure: CancellationException) {
+                throw failure
+            } catch (_: Exception) {
+                if (!quiet) showMessage("Isi feed bukan kalender .ics yang valid.")
+                return@runAction
+            }
+            val counts = calendar.importIcs(uid, preview)
+            val now = System.currentTimeMillis()
+            store.markSynced(uid, now)
+            _state.update { it.copy(calendarFeedSyncedAt = now) }
+            if (!quiet || counts.totalNew > 0) {
+                showMessage("Google Calendar: ${counts.events} acara baru, ${counts.weeklyBlocks} blok baru, ${counts.duplicates} duplikat dilewati.")
+            }
+            if (counts.weeklyBlocks > 0) rebuild(uid)
+        }
     }
 
     /** `+ Kustom (isi sendiri)... → Pakai`: keeps the new category for the next forms and sessions. */

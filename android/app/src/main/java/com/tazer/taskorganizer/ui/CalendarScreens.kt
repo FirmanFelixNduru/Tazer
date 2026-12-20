@@ -334,7 +334,7 @@ private fun monthItems(workspace: Workspace, month: YearMonth, zone: ZoneId, sta
         val dayStart = date.atStartOfDay(zone).toInstant().toEpochMilli()
         val dayEnd = date.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
         fun minute(at: Long) = ((at.coerceIn(dayStart, dayEnd) - dayStart) / 60_000).toInt()
-        val layers = DailyPlanner.dayLayers(date, rules, specs, routines, state.planner.bufferMinutes, state.planner.day(date.toEpochDay()))
+        val layers = DailyPlanner.dayLayers(date, rules, specs, routines, state.planner.effectiveBuffer(date.toEpochDay()), state.planner.day(date.toEpochDay()), state.planner.paramsFor(date.toEpochDay()).deferLowRoutines)
         val items = buildList {
             layers.fixed.forEach { (rule, block) ->
                 add(CalendarItem(AgendaEntry("fixed-" + rule.id, date, AgendaKind.FIXED, rule.label, block.start, block.end)))

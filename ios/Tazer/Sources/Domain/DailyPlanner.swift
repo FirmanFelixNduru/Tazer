@@ -165,6 +165,8 @@ public struct DayAdjustments: Codable, Equatable, Sendable {
     public var raisedRoutines: [String: Int]
     public var raisedTasks: [String: Int64]
     public var startedRoutines: Set<String>
+    /// Preset Hari (v2.1.0): this date's own day mode; nil follows the default mode.
+    public var mode: DayMode?
 
     public init(
         urgent: MinuteBlock? = nil,
@@ -177,7 +179,8 @@ public struct DayAdjustments: Codable, Equatable, Sendable {
         doneRoutines: Set<String> = [],
         raisedRoutines: [String: Int] = [:],
         raisedTasks: [String: Int64] = [:],
-        startedRoutines: Set<String> = []
+        startedRoutines: Set<String> = [],
+        mode: DayMode? = nil
     ) {
         self.urgent = urgent
         self.light = light
@@ -190,6 +193,7 @@ public struct DayAdjustments: Codable, Equatable, Sendable {
         self.raisedRoutines = raisedRoutines
         self.raisedTasks = raisedTasks
         self.startedRoutines = startedRoutines
+        self.mode = mode
     }
 
     public var isEmpty: Bool { self == DayAdjustments() }
@@ -287,7 +291,8 @@ public enum DailyPlanner {
         hard: [MinuteBlock],
         routines: [RoutineSpec],
         bufferMinutes: Int,
-        adjustments: DayAdjustments = DayAdjustments()
+        adjustments: DayAdjustments = DayAdjustments(),
+        deferLow: Bool = false
     ) -> RoutineDay {
         let buffer = min(max(bufferMinutes, bufferRange.lowerBound), bufferRange.upperBound)
         let today = routines.filter {
@@ -295,9 +300,17 @@ public enum DailyPlanner {
                 ($0.runsOn(dayOfWeek: dayOfWeek) || adjustments.extraRoutines.contains($0.id)) &&
                 !adjustments.skippedRoutines.contains($0.id)
         }
-        let deferred = adjustments.light
-            ? today.filter { !$0.critical && !adjustments.doneRoutines.contains($0.id) }
-            : []
+        let deferred: [RoutineSpec]
+        if adjustments.light {
+            deferred = today.filter { !$0.critical && !adjustments.doneRoutines.contains($0.id) }
+        } else if deferLow {
+            deferred = today.filter {
+                $0.priority <= RoutineSpec.priorityLow && $0.fixedStartMinute == nil &&
+                    !adjustments.doneRoutines.contains($0.id) && !adjustments.startedRoutines.contains($0.id)
+            }
+        } else {
+            deferred = []
+        }
         let deferredIds = Set(deferred.map(\.id))
         let ordered = today
             .filter { !deferredIds.contains($0.id) }
@@ -392,7 +405,8 @@ public enum DailyPlanner {
         events: [EventSpec],
         routines: [RoutineSpec],
         bufferMinutes: Int,
-        adjustments: DayAdjustments = DayAdjustments()
+        adjustments: DayAdjustments = DayAdjustments(),
+        deferLow: Bool = false
     ) -> DayLayers {
         let fixed = fixedBlocks(rules: rules, dayOfWeek: day.isoDayOfWeek)
         let timed = events
@@ -414,7 +428,8 @@ public enum DailyPlanner {
             hard: hard,
             routines: routines,
             bufferMinutes: bufferMinutes,
-            adjustments: adjustments
+            adjustments: adjustments,
+            deferLow: deferLow
         )
         return DayLayers(day: day, fixed: fixed, events: timed, allDayEvents: allDay, urgent: adjustments.urgent, routines: routineDay)
     }
@@ -426,7 +441,8 @@ public enum DailyPlanner {
         events: [EventSpec],
         routines: [RoutineSpec],
         bufferMinutes: Int,
-        adjustments: [Int64: DayAdjustments]
+        adjustments: [Int64: DayAdjustments],
+        deferLow: Bool = false
     ) -> [TimeBlock] {
         let first = CivilDate.from(epochMs: now, timeZone: timeZone)
         return (-1...horizonDays).flatMap { offset -> [TimeBlock] in
@@ -437,7 +453,8 @@ public enum DailyPlanner {
                 events: events,
                 routines: routines,
                 bufferMinutes: bufferMinutes,
-                adjustments: adjustments[day.epochDay] ?? DayAdjustments()
+                adjustments: adjustments[day.epochDay] ?? DayAdjustments(),
+                deferLow: deferLow
             )
             var blocks = layers.events.map(\.1) + layers.routines.placed.map(\.block)
             if let urgent = layers.urgent { blocks.append(urgent) }

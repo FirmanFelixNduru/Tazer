@@ -1,4 +1,4 @@
-# Arsitektur Tazer iOS (SwiftUI, v2.0.4)
+# Arsitektur Tazer iOS (SwiftUI, v2.1.0)
 
 Port native Tazer Android v2.0.3 (iOS 2.0.4) di `ios/`. Kontrak data, scheduler, dan aturan Naikkan jadwal mengikuti `DATA_AND_API_CONTRACT.md` dan `SCHEDULER_SPEC.md`; dokumen ini tidak mengubahnya.
 
@@ -12,6 +12,10 @@ Port native Tazer Android v2.0.3 (iOS 2.0.4) di `ios/`. Kontrak data, scheduler,
 - `Data/`: LocalStore (penyimpanan lokal per UID + jurnal sinkronisasi + pengaturan briefing), NotificationManager (`UNUserNotificationCenter`, batas 64 pending: 60 pengingat + 4 briefing), SoundPlayer, CloudIntegration (Supabase `tazer-db` + Cloudflare Workers, refresh sesi 1x saat 401), ImageScan (kompres 1280 px JPEG, `/extract-task-image`).
 - `UI/`: NeumorphicTheme (Light `#EDF2FB`, Dark `#141923`, 6 aksen), Hari Ini, Tugas, Kalender, Statistik, Pengaturan 5 grup, Forms.
 - Konfigurasi publik (URL Supabase, publishable key, URL backend) disuntik saat build lewat variabel Actions `TAZER_*`; tidak ada rahasia di repo. Kunci server tetap hanya di backend.
+
+## Paritas v2.1.0
+
+Domain baru di `Tazer/Sources/Domain`: `BusyShift`, `DayMode`, `WeeklyReview`, `CalendarFeed` (validasi URL dan id UID deterministik). `AppStoreV210.swift` memuat aksi Lagi Sibuk + Kembalikan, Preset Hari, kalibrasi, dan langganan iCal (alamat di Keychain). UI: `V210Views.swift` (strip Hari Ini, sheet Lagi Sibuk, Preset Hari, Refleksi Mingguan) dan grup Pengaturan `Integrasi Kalender` serta `Preset Hari & Refleksi`. Field baru `WorkspaceData` bersifat opsional agar JSON lama tetap terbaca. Parser `.ics` iOS hanya mengembangkan RRULE mingguan; aturan lain menjadi satu kemunculan awal. Variabel Actions publik `TAZER_SUPABASE_URL`, `TAZER_SUPABASE_PUBLISHABLE_KEY`, dan `TAZER_BACKEND_URL` kini terisi sehingga Cloud Sync aktif pada build CI.
 
 ## Cloud Sync iOS (paritas Android `CloudSync.kt`)
 - Android memakai trigger SQLite; iOS menyimpan snapshot kanonis per baris di `syncjournal_<uid>.json` dan membandingkannya saat sinkronisasi (`SyncEngine.reconcile`). Hasilnya sama: versi naik per perubahan, tombstone per penghapusan, writer UUID per perangkat (`LocalStore.deviceWriterId`).

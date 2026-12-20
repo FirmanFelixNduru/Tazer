@@ -15,12 +15,20 @@ EXPECTED = [
     ("light_tasks", "Light · Tugas"),
     ("light_calendar", "Light · Kalender"),
     ("light_settings", "Light · Pengaturan"),
+    ("light_busy", "Light · Lagi Sibuk"),
+    ("light_daymode", "Light · Preset Hari"),
+    ("light_review", "Light · Refleksi Mingguan"),
+    ("light_calendar_integration", "Light · Integrasi Kalender"),
     ("dark_today", "Dark · Hari Ini"),
     ("dark_raise_step1", "Dark · Naikkan (1/2)"),
     ("dark_raise_step2", "Dark · Konfirmasi (2/2)"),
     ("dark_tasks", "Dark · Tugas"),
     ("dark_calendar", "Dark · Kalender"),
     ("dark_settings", "Dark · Pengaturan"),
+    ("dark_busy", "Dark · Lagi Sibuk"),
+    ("dark_daymode", "Dark · Preset Hari"),
+    ("dark_review", "Dark · Refleksi Mingguan"),
+    ("dark_calendar_integration", "Dark · Integrasi Kalender"),
 ]
 
 

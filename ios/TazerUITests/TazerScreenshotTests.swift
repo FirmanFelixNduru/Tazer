@@ -13,6 +13,59 @@ final class TazerScreenshotTests: XCTestCase {
         captureFlow(themeArg: "Dark", prefix: "dark")
     }
 
+    func testCaptureV210LightScreens() {
+        captureV210Flow(themeArg: "Light", prefix: "light")
+    }
+
+    func testCaptureV210DarkScreens() {
+        captureV210Flow(themeArg: "Dark", prefix: "dark")
+    }
+
+    /// v2.1.0: each new sheet is captured in a fresh launch so no dismissal gesture is needed.
+    private func captureV210Flow(themeArg: String, prefix: String) {
+        func launch() -> XCUIApplication {
+            let app = XCUIApplication()
+            app.launchArguments = ["-UITestMode", "-UITestTheme", themeArg]
+            app.launch()
+            return app
+        }
+
+        var app = launch()
+        let busyChip = element(app, "chip-lagi-sibuk")
+        XCTAssertTrue(busyChip.waitForExistence(timeout: 8), "Expected Lagi Sibuk chip on Hari Ini")
+        busyChip.tap()
+        XCTAssertTrue(element(app, "busy-restOfDay").waitForExistence(timeout: 5), "Expected Lagi Sibuk sheet")
+        saveScreenshot(named: "\(prefix)_busy")
+        app.terminate()
+
+        app = launch()
+        let modeChip = element(app, "chip-day-mode")
+        XCTAssertTrue(modeChip.waitForExistence(timeout: 8))
+        modeChip.tap()
+        XCTAssertTrue(element(app, "daymode-WEEKEND").waitForExistence(timeout: 5), "Expected Preset Hari sheet")
+        saveScreenshot(named: "\(prefix)_daymode")
+        app.terminate()
+
+        app = launch()
+        let reviewChip = element(app, "chip-refleksi")
+        XCTAssertTrue(reviewChip.waitForExistence(timeout: 8))
+        reviewChip.tap()
+        XCTAssertTrue(element(app, "btn-terapkan-kalibrasi").waitForExistence(timeout: 5), "Expected calibration suggestion in Refleksi Mingguan")
+        saveScreenshot(named: "\(prefix)_review")
+        app.terminate()
+
+        app = launch()
+        let settingsBtn = element(app, "nav-settings")
+        XCTAssertTrue(settingsBtn.waitForExistence(timeout: 8))
+        settingsBtn.tap()
+        let calendarGroup = element(app, "settings-group-5")
+        XCTAssertTrue(calendarGroup.waitForExistence(timeout: 5), "Expected Integrasi Kalender group")
+        calendarGroup.tap()
+        XCTAssertTrue(element(app, "field-ical-url").waitForExistence(timeout: 5))
+        saveScreenshot(named: "\(prefix)_calendar_integration")
+        app.terminate()
+    }
+
     private func captureFlow(themeArg: String, prefix: String) {
         let app = XCUIApplication()
         app.launchArguments = ["-UITestMode", "-UITestTheme", themeArg]

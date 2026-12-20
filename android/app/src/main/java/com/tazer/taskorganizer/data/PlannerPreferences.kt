@@ -3,6 +3,9 @@ package com.tazer.taskorganizer.data
 import android.content.Context
 import android.content.SharedPreferences
 import com.tazer.taskorganizer.domain.DailyPlanner
+import com.tazer.taskorganizer.domain.DayMode
+import com.tazer.taskorganizer.domain.DayModeParams
+import com.tazer.taskorganizer.domain.DayModes
 import com.tazer.taskorganizer.domain.DayAdjustments
 import com.tazer.taskorganizer.domain.MinuteBlock
 import com.tazer.taskorganizer.domain.ReminderSettings
@@ -28,8 +31,25 @@ data class PlannerSnapshot(
     val kind: UserKind? = null,
     val categories: List<String> = emptyList(),
     val days: Map<Long, DayAdjustments> = emptyMap(),
+    /** Preset Hari (v2.1.0): the mode of dates without their own choice. */
+    val defaultMode: DayMode = DayMode.DEFAULT,
+    /** Active hours of the profile, so the mode can be resolved the same way everywhere. */
+    val activeStartMinute: Int = 480,
+    val activeEndMinute: Int = 1320,
+    /** Saran Kalibrasi (v2.1.0): multiplier the Auto-Planner applies to remaining estimates; 1.0 is off. */
+    val calibrationFactor: Double = 1.0,
+    /** Refleksi Mingguan: routines marked done per local date. */
+    val routineDoneLog: Map<Long, Int> = emptyMap(),
 ) {
     fun day(epochDay: Long) = days[epochDay] ?: DayAdjustments()
+
+    fun modeFor(epochDay: Long): DayMode = DayModes.effective(day(epochDay).mode, defaultMode)
+
+    /** The mode of [epochDay] resolved against the user's own hours and transition buffer. */
+    fun paramsFor(epochDay: Long): DayModeParams =
+        DayModes.resolve(modeFor(epochDay), activeStartMinute, activeEndMinute, bufferMinutes)
+
+    fun effectiveBuffer(epochDay: Long) = paramsFor(epochDay).bufferMinutes
 }
 
 /**
@@ -41,10 +61,33 @@ class PlannerPreferences(context: Context) {
     private val preferences: SharedPreferences =
         context.applicationContext.getSharedPreferences("tazer_planner", Context.MODE_PRIVATE)
 
-    fun snapshot(uid: String, today: Long): PlannerSnapshot = PlannerSnapshot(
+    fun snapshot(uid: String, today: Long, activeStart: Int = 480, activeEnd: Int = 1320): PlannerSnapshot = PlannerSnapshot(
         bufferMinutes(uid), UserKind.fromName(preferences.getString("kind_$uid", null)), categories(uid),
         (today - 1..today + 8).associateWith { day(uid, it) }.filterValues { !it.isEmpty },
+        defaultMode(uid), activeStart, activeEnd, calibrationFactor(uid), routineDoneLog(uid),
     )
+
+    fun defaultMode(uid: String): DayMode = DayMode.fromName(preferences.getString("mode_default_$uid", null)) ?: DayMode.DEFAULT
+
+    fun saveDefaultMode(uid: String, mode: DayMode): Boolean = preferences.edit().putString("mode_default_$uid", mode.name).commit()
+
+    fun calibrationFactor(uid: String): Double = preferences.getFloat("calibration_$uid", 1f).toDouble().coerceIn(0.75, 1.8)
+
+    fun saveCalibrationFactor(uid: String, factor: Double): Boolean =
+        preferences.edit().putFloat("calibration_$uid", factor.coerceIn(0.75, 1.8).toFloat()).commit()
+
+    /** Date → number of routines done that day; kept for 21 days so Refleksi Mingguan can count a full week. */
+    fun routineDoneLog(uid: String): Map<Long, Int> = runCatching {
+        val json = JSONObject(preferences.getString("routine_done_$uid", "{}"))
+        json.keys().asSequence().associate { it.toLong() to json.getInt(it) }
+    }.getOrDefault(emptyMap())
+
+    fun saveRoutineDone(uid: String, epochDay: Long, count: Int): Boolean {
+        val log = routineDoneLog(uid).toMutableMap()
+        if (count > 0) log[epochDay] = count else log.remove(epochDay)
+        val kept = log.filterKeys { it >= epochDay - 21 }
+        return preferences.edit().putString("routine_done_$uid", JSONObject(kept.mapKeys { it.key.toString() } as Map<*, *>).toString()).commit()
+    }
 
     fun bufferMinutes(uid: String): Int =
         preferences.getInt("buffer_$uid", DailyPlanner.DEFAULT_BUFFER_MINUTES).coerceIn(DailyPlanner.BUFFER_RANGE)
@@ -127,6 +170,7 @@ class PlannerPreferences(context: Context) {
             put("raisedRoutines", JSONObject(day.raisedRoutines.toSortedMap() as Map<*, *>))
             put("raisedTasks", JSONObject(day.raisedTasks.toSortedMap() as Map<*, *>))
             put("started", JSONArray(day.startedRoutines.sorted()))
+            day.mode?.let { put("mode", it.name) }
         }
 
         fun decodeDay(json: JSONObject): DayAdjustments {
@@ -147,6 +191,7 @@ class PlannerPreferences(context: Context) {
                 raisedRoutines = map("raisedRoutines") { obj, key -> obj.getInt(key).coerceIn(0, 1440) },
                 raisedTasks = map("raisedTasks") { obj, key -> obj.getLong(key) },
                 startedRoutines = strings("started"),
+                mode = DayMode.fromName(json.optString("mode", null)),
             )
         }
     }

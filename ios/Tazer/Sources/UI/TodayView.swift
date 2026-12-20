@@ -32,6 +32,9 @@ public struct TodayView: View {
     @State private var showFixedSheet = false
     @State private var showRescheduleSheet = false
     @State private var showBufferSheet = false
+    @State private var showBusySheet = false
+    @State private var showModeSheet = false
+    @State private var showReviewSheet = false
     @State private var showIcsImporter = false
 
     // 2-step Naikkan Jadwal Half-Sheet state
@@ -46,7 +49,7 @@ public struct TodayView: View {
     private var day: CivilDate { appStore.selectedDay }
     private var today: CivilDate { appStore.today }
     private var zone: TimeZone { appStore.timeZone }
-    private var buffer: Int { appStore.workspace.bufferMinutes }
+    private var buffer: Int { appStore.workspace.effectiveBuffer(for: appStore.selectedDay.epochDay) }
     private var adjustments: DayAdjustments { appStore.workspace.adjustments(for: day.epochDay) }
 
     private var dayStartMs: Int64 { day.startOfDayMs(timeZone: zone) }
@@ -59,7 +62,8 @@ public struct TodayView: View {
             events: appStore.workspace.events.map(\.asSpec),
             routines: appStore.workspace.routines.map(\.asSpec),
             bufferMinutes: buffer,
-            adjustments: adjustments
+            adjustments: adjustments,
+            deferLow: appStore.workspace.dayModeParams(for: day.epochDay).deferLowRoutines
         )
     }
 
@@ -200,6 +204,14 @@ public struct TodayView: View {
 
                     // Horizontal Date Strip
                     DateSpinnerStrip(selectedDay: $appStore.selectedDay, today: today)
+
+                    DayToolsStrip(
+                        day: day,
+                        today: today,
+                        openMode: { showModeSheet = true },
+                        openBusy: { showBusySheet = true },
+                        openReview: { showReviewSheet = true }
+                    )
 
                     // Focus Rhythm banner
                     HStack(spacing: 6) {
@@ -567,6 +579,24 @@ public struct TodayView: View {
         }
         .sheet(isPresented: $showRescheduleSheet) {
             RescheduleSheet()
+                .environmentObject(appStore)
+                .environment(\.neu, neu)
+                .presentationDetents([.medium, .large])
+        }
+        .sheet(isPresented: $showBusySheet) {
+            BusySheet()
+                .environmentObject(appStore)
+                .environment(\.neu, neu)
+                .presentationDetents([.medium, .large])
+        }
+        .sheet(isPresented: $showModeSheet) {
+            DayModeSheet(day: day)
+                .environmentObject(appStore)
+                .environment(\.neu, neu)
+                .presentationDetents([.medium, .large])
+        }
+        .sheet(isPresented: $showReviewSheet) {
+            WeeklyReviewSheet()
                 .environmentObject(appStore)
                 .environment(\.neu, neu)
                 .presentationDetents([.medium, .large])

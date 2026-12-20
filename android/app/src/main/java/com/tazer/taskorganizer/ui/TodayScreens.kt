@@ -116,13 +116,14 @@ internal fun TodayScreen(
 ) {
     val today = localDate(state.now, zone)
     val adjustments = state.planner.day(day.toEpochDay())
-    val buffer = state.planner.bufferMinutes
+    val buffer = state.planner.effectiveBuffer(day.toEpochDay())
     val dayStart = day.atStartOfDay(zone).toInstant().toEpochMilli()
     val dayEnd = day.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
     val layers = remember(workspace, day, zone, state.planner) {
         DailyPlanner.dayLayers(
             day, workspace.fixed.map { ScheduleRule(it.id, it.label, it.dayOfWeek, it.startMinute, it.endMinute) },
             workspace.events.map { it.toSpec() }, workspace.routines.map { it.toSpec() }, buffer, adjustments,
+            state.planner.paramsFor(day.toEpochDay()).deferLowRoutines,
         )
     }
     val rows = remember(layers, workspace.sessions, workspace.tasks, dayStart) {
@@ -165,6 +166,9 @@ internal fun TodayScreen(
         }.sortedWith(compareBy<DayRow> { it.start }.thenBy { it.layer.ordinal }.thenBy { it.id })
     }
     var reschedule by rememberSaveable { mutableStateOf(false) }
+    var busySheet by rememberSaveable { mutableStateOf(false) }
+    var modeSheet by rememberSaveable { mutableStateOf(false) }
+    var reviewSheet by rememberSaveable { mutableStateOf(false) }
     var bufferSheet by rememberSaveable { mutableStateOf(false) }
     var shiftRow by rememberSaveable { mutableStateOf<String?>(null) }
     var raiseAt by rememberSaveable { mutableStateOf<String?>(null) }
@@ -209,6 +213,7 @@ internal fun TodayScreen(
                 }
             }
             DateSpinner(day, today, selectDay, Modifier.padding(top = 10.dp))
+            DayToolsStrip(state, day, today, model, { modeSheet = true }, { busySheet = true }, { reviewSheet = true })
             if (state.planner.kind == null) ProfilePrompt(model::saveKind)
             FocusRhythm(focusPreset, Modifier.padding(top = 2.dp))
             if (adjustments.light || adjustments.urgent != null) {
@@ -283,6 +288,9 @@ internal fun TodayScreen(
         }
     }
     if (reschedule) RescheduleSheet(state, zone, model) { reschedule = false }
+    if (busySheet) BusySheet(state, model) { busySheet = false }
+    if (modeSheet) DayModeSheet(state, day, model) { modeSheet = false }
+    if (reviewSheet) WeeklyReviewSheet(workspace, state, zone, model) { reviewSheet = false }
     if (bufferSheet) BufferSheet(buffer, state.busy, model) { bufferSheet = false }
     rows.indexOfFirst { it.id == raiseAt }.takeIf { it > 0 }?.let { index ->
         val found = raiseSlot(index)

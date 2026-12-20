@@ -625,6 +625,12 @@ public struct WorkspaceData: Codable, Equatable, Sendable {
     public var reminderSettings: ReminderSettings
     public var dismissedReminders: Set<String>
     public var syncCursor: Int64
+    /// Preset Hari (v2.1.0): mode of dates without their own choice; nil is the balanced default.
+    public var defaultDayMode: DayMode?
+    /// Saran Kalibrasi (v2.1.0): multiplier on remaining estimates; nil or 1.0 is off.
+    public var calibrationFactor: Double?
+    /// Refleksi Mingguan: routines marked done per local date (epoch day).
+    public var routineDoneLog: [Int64: Int]?
 
     public init(
         ownerUid: String = "tazer-local-guest",
@@ -646,9 +652,30 @@ public struct WorkspaceData: Codable, Equatable, Sendable {
         self.reminderSettings = ReminderSettings()
         self.dismissedReminders = []
         self.syncCursor = 0
+        self.defaultDayMode = nil
+        self.calibrationFactor = nil
+        self.routineDoneLog = nil
     }
 
     public func adjustments(for epochDay: Int64) -> DayAdjustments {
         dayAdjustments[epochDay] ?? DayAdjustments()
+    }
+
+    public func dayMode(for epochDay: Int64) -> DayMode {
+        DayModes.effective(own: adjustments(for: epochDay).mode, defaultMode: defaultDayMode)
+    }
+
+    /// The mode of `epochDay` resolved against the user's own hours and transition buffer.
+    public func dayModeParams(for epochDay: Int64) -> DayModeParams {
+        DayModes.resolve(
+            dayMode(for: epochDay),
+            userStart: profile.activeStartMinute,
+            userEnd: profile.activeEndMinute,
+            userBuffer: bufferMinutes
+        )
+    }
+
+    public func effectiveBuffer(for epochDay: Int64) -> Int {
+        dayModeParams(for: epochDay).bufferMinutes
     }
 }

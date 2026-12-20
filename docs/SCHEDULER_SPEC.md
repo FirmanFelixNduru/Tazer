@@ -120,6 +120,13 @@ Menggantikan rantai v2.0.1. Setiap kartu **Waktu luang** menampilkan `↑ Naikka
 4. `Ya` di tengah celah menempatkan kandidat pada `target` (sekarang, atau akhir jeda bila jeda belum selesai), tidak pernah di masa lalu. `Kembalikan` tetap berlaku. Jadwal Tetap dan Acara tidak pernah bergeser.
 5. `TazerState.now` diperbarui ticker menit milik ViewModel, jadi tombol dan sisa waktu mengikuti jam tanpa restart aplikasi.
 
+### Lagi Sibuk, Preset Hari, dan Kalibrasi (v2.1.0)
+
+- **Lagi Sibuk / Jadwal Molor** (`BusyShift`, murni dan deterministik). Aksi `+15`, `+30`, `+60` menit atau `Sibuk sisa hari ini` membuat blok urusan mendadak dari menit sekarang sampai `now + N` (atau 24:00), menaikkan `earliestMinute` ke akhir blok, dan menahan sesi fokus lewat `busyUntilAt`. Blok Jadwal Tetap dan Acara tidak pernah berubah. Rutinitas fleksibel yang belum selesai atau dimulai dan tidak lagi muat sebelum jam aktif berakhir (atau tidak punya slot) dipindah ke besok lewat `skippedRoutines` hari ini dan `extraRoutines` besok; mode sisa hari memindahkan semuanya. Ketukan berulang memperpanjang blok yang ada. **Kembalikan** menyimpan `DayAdjustments` hari ini dan besok serta `busyUntilAt` sebelumnya, lalu memulihkannya tepat sama.
+- **Preset Hari** (`DayMode`): `WORKDAY` dan `CUSTOM` mengikuti jam aktif, jeda, dan fokus pengguna. `WEEKEND` memajukan mulai +120 menit (maksimum 11:00, sisakan 2 jam), jeda +10 menit (minimum 15), dan fokus Pomodoro 25/5. `DEADLINE` memperluas jam aktif (−60 menit di awal, +120 menit di akhir, batas 05:00 dan 23:30), jeda maksimum 5 menit, dan menunda rutinitas prioritas rendah tanpa jam tetap. Mode per tanggal disimpan di `DayAdjustments.mode`; default per akun menjadi cadangan. Parameter efektif hari ini dipakai `planTasks`, `reservedBlocks`, timeline, dan kalender. Data tidak dihapus; urutan prioritas deadline tetap dari `priorityScore`.
+- **Kalibrasi estimasi**: faktor `0,75–1,8` mengalikan sisa menit tugas hanya saat perencanaan; `1,0` berarti mati. Faktor berasal dari rata-rata `aktual ÷ estimasi awal` tugas selesai dalam 7 hari (minimal 3 tugas, dihitung per kategori dan keseluruhan).
+- **Refleksi Mingguan**: 7 tanggal sipil terakhir. Jam produktif terbaik adalah bagian hari (`DayPart`) dengan total jam fokus nyata terbesar; seri memilih bagian lebih awal. Rutinitas selesai dicatat per tanggal (21 hari) di preferensi lokal.
+
 ## Smart Shift dan Dynamic Reschedule
 
 ```text

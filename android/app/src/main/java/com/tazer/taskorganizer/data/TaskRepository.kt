@@ -25,6 +25,12 @@ data class PlannerLayers(
     val blocks: List<TimeBlock> = emptyList(),
     val bufferMinutes: Int = 0,
     val notBefore: Map<String, Long> = emptyMap(),
+    /** Preset Hari (v2.1.0): hours and focus preset in effect for today; null keeps the profile's own. */
+    val activeStartMinute: Int? = null,
+    val activeEndMinute: Int? = null,
+    val preset: FocusPreset? = null,
+    /** Saran Kalibrasi (v2.1.0): multiplier on remaining estimates, 1.0 when off. */
+    val calibrationFactor: Double = 1.0,
 )
 
 class TaskRepository(
@@ -549,16 +555,20 @@ class TaskRepository(
             } else schedulingTask
         }
         val planner = layers(profile, tasks, now)
+        val factor = planner.calibrationFactor
+        val calibrated = if (factor == 1.0) tasks else tasks.map { task ->
+            task.copy(remainingMinutes = (task.remainingMinutes * factor).toInt().coerceAtLeast(minOf(task.remainingMinutes, 1)))
+        }
         val plan = DailyPlanner.planTasks(
-            tasks = tasks,
+            tasks = calibrated,
             rules = rules,
             zone = ZoneId.of(profile.zoneId),
-            activeStartMinute = profile.activeStartMinute,
-            activeEndMinute = profile.activeEndMinute,
+            activeStartMinute = planner.activeStartMinute ?: profile.activeStartMinute,
+            activeEndMinute = planner.activeEndMinute ?: profile.activeEndMinute,
             now = now,
             busyUntilAt = profile.busyUntilAt,
             reserved = listOfNotNull(reserved),
-            preset = preset,
+            preset = planner.preset ?: preset,
             layerBlocks = planner.blocks,
             bufferMinutes = planner.bufferMinutes,
             notBefore = planner.notBefore,

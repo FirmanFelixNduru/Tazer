@@ -29,6 +29,8 @@ public struct SettingsView: View {
 
     // All 5 groups start collapsed on launch (matches UI_NEUMORPHIC_SPEC v2.0.1)
     @State private var openGroup: Int? = nil
+    @State private var showSettingsModeSheet = false
+    @State private var showSettingsReviewSheet = false
 
     // Notification states
     @State private var notifStatus: UNAuthorizationStatus = .notDetermined
@@ -152,14 +154,52 @@ public struct SettingsView: View {
                     index: 4,
                     icon: "externaldrive.fill",
                     title: "Data & Aplikasi",
-                    summary: "Backup JSON · .ics · Tazer iOS v2.0.4"
+                    summary: "Backup JSON · .ics · Tazer iOS v2.1.0"
                 ) {
                     dataAndAppContent
+                }
+
+                // Group 6: Integrasi Kalender (v2.1.0)
+                accordionCard(
+                    index: 5,
+                    icon: "calendar.badge.plus",
+                    title: "Integrasi Kalender",
+                    summary: appStore.hasCalendarFeed ? "Google Calendar tersambung" : "Google Calendar belum tersambung"
+                ) {
+                    CalendarIntegrationContent()
+                }
+
+                // Group 7: Preset Hari & Refleksi (v2.1.0)
+                accordionCard(
+                    index: 6,
+                    icon: "slider.horizontal.3",
+                    title: "Preset Hari & Refleksi",
+                    summary: "Default: \((appStore.workspace.defaultDayMode ?? DayMode.default).label)"
+                ) {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("Preset Hari default mengatur jam aktif, jeda, dan filter rutinitas untuk semua hari tanpa pilihan sendiri.")
+                            .font(.caption)
+                            .foregroundColor(neu.muted)
+                        NeuOutlineButton("Pilih preset hari", fullWidth: true) { showSettingsModeSheet = true }
+                        NeuOutlineButton("Refleksi Mingguan", fullWidth: true) { showSettingsReviewSheet = true }
+                    }
                 }
             }
             .padding(.horizontal, 18)
             .padding(.top, 4)
             .padding(.bottom, 60)
+        }
+        .sheet(isPresented: $showSettingsModeSheet) {
+            DayModeSheet(day: appStore.today)
+                .environmentObject(appStore)
+                .environment(\.neu, neu)
+                .presentationDetents([.medium, .large])
+        }
+        .sheet(isPresented: $showSettingsReviewSheet) {
+            WeeklyReviewSheet()
+                .environmentObject(appStore)
+                .environment(\.neu, neu)
+                .presentationDetents([.medium, .large])
         }
         .task {
             notifStatus = await NotificationManager.shared.authorizationStatus()
@@ -669,7 +709,7 @@ public struct SettingsView: View {
 
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Tazer iOS v2.0.4 (Sideload Rp 0)")
+                    Text("Tazer iOS v2.1.0 (Sideload Rp 0)")
                         .font(.subheadline.weight(.bold))
                         .foregroundColor(neu.ink)
                     Text("iOS 16+ · SideStore / AltStore / Sideloadly")

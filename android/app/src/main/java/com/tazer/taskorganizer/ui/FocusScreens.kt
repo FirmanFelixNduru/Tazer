@@ -114,6 +114,7 @@ internal fun FocusScreen(
         subtasks.orEmpty().filter { it.taskId == task.id }.sortedBy(Subtask::position).map(Subtask::checklistItem)
     }
     var subtaskEditKey by rememberSaveable(task.id) { mutableStateOf<String?>(null) }
+    var busySheet by rememberSaveable { mutableStateOf(false) }
     var decision by rememberSaveable(session.id, session.revision, target.requestExtension) {
         mutableStateOf(
             when {
@@ -204,7 +205,9 @@ internal fun FocusScreen(
             HorizontalDivider(Modifier.padding(vertical = 4.dp))
         }
         OutlinedButton(onClick = defer, enabled = !state.busy) { Text("Ada urusan mendadak") }
+        OutlinedButton(onClick = { busySheet = true }, enabled = !state.busy) { Text("Lagi Sibuk / Jadwal Molor") }
     }
+    if (busySheet) BusySheet(state, model) { busySheet = false }
     if (decision == "decision" && session.state == WorkSessionState.OVERTIME) {
         AlertDialog(
             onDismissRequest = { decision = null },

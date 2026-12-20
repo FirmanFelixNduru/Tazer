@@ -86,6 +86,8 @@ data class DayAdjustments(
     val raisedTasks: Map<String, Long> = emptyMap(),
     /** Mulai on a routine card or `Mulai Sesi` on its reminder (v2.0.2): its repeating reminders stop. */
     val startedRoutines: Set<String> = emptySet(),
+    /** Preset Hari (v2.1.0): this date's own day mode; null follows the default mode. */
+    val mode: DayMode? = null,
 ) {
     val isEmpty get() = this == DayAdjustments()
 }
@@ -153,12 +155,17 @@ object DailyPlanner {
         routines: List<RoutineSpec>,
         bufferMinutes: Int,
         adjustments: DayAdjustments = DayAdjustments(),
+        deferLow: Boolean = false,
     ): RoutineDay {
         val buffer = bufferMinutes.coerceIn(BUFFER_RANGE)
         val today = routines.filter {
             it.active && (it.runsOn(dayOfWeek) || it.id in adjustments.extraRoutines) && it.id !in adjustments.skippedRoutines
         }
-        val deferred = if (adjustments.light) today.filter { !it.critical && it.id !in adjustments.doneRoutines } else emptyList()
+        val deferred = when {
+            adjustments.light -> today.filter { !it.critical && it.id !in adjustments.doneRoutines }
+            deferLow -> today.filter { it.priority <= RoutineSpec.PRIORITY_LOW && it.fixedStartMinute == null && it.id !in adjustments.doneRoutines && it.id !in adjustments.startedRoutines }
+            else -> emptyList()
+        }
         val ordered = (today - deferred.toSet()).sortedWith(
             compareByDescending<RoutineSpec> { it.fixedStartMinute != null }
                 .thenByDescending { it.id in adjustments.raisedRoutines }
@@ -208,6 +215,7 @@ object DailyPlanner {
         routines: List<RoutineSpec>,
         bufferMinutes: Int,
         adjustments: DayAdjustments = DayAdjustments(),
+        deferLow: Boolean = false,
     ): DayLayers {
         val fixed = fixedBlocks(rules, day.dayOfWeek.value)
         val timed = events.mapNotNull { event -> eventBlock(event, day)?.let { event to it } }
@@ -216,7 +224,7 @@ object DailyPlanner {
             .sortedBy { it.id }
         val hard = fixed.map { it.second } + timed.map { it.second } + listOfNotNull(adjustments.urgent)
         return DayLayers(day, fixed, timed, allDay, adjustments.urgent,
-            placeRoutines(day.dayOfWeek.value, hard, routines, bufferMinutes, adjustments))
+            placeRoutines(day.dayOfWeek.value, hard, routines, bufferMinutes, adjustments, deferLow))
     }
 
     /**
@@ -231,11 +239,12 @@ object DailyPlanner {
         routines: List<RoutineSpec>,
         bufferMinutes: Int,
         adjustments: Map<Long, DayAdjustments>,
+        deferLow: Boolean = false,
     ): List<TimeBlock> {
         val first = java.time.Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
         return (-1L..HORIZON_DAYS).flatMap { offset ->
             val day = first.plusDays(offset)
-            val layers = dayLayers(day, rules, events, routines, bufferMinutes, adjustments[day.toEpochDay()] ?: DayAdjustments())
+            val layers = dayLayers(day, rules, events, routines, bufferMinutes, adjustments[day.toEpochDay()] ?: DayAdjustments(), deferLow)
             (layers.events.map { it.second } + listOfNotNull(layers.urgent) + layers.routines.placed.map { it.block })
                 .mapNotNull { Scheduler.localBlock(day, zone, it.start, it.end) }
         }

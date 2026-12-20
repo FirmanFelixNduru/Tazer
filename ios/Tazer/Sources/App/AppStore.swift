@@ -51,6 +51,12 @@ public final class AppStore: ObservableObject {
     @Published public var briefingSettings: BriefingSettings = BriefingSettings()
     @Published public var pendingPackageText: String? = nil
     @Published public var showPackageForm: Bool = false
+    /// Lagi Sibuk (v2.1.0): the last shift, so Kembalikan can undo it in one tap.
+    @Published public var busyUndo: BusyUndo? = nil
+    /// Google Calendar feed (v2.1.0): the private address lives in the Keychain; only presence is published.
+    @Published public var hasCalendarFeed: Bool = false
+    @Published public var calendarFeedSyncedAt: Int64 = 0
+    @Published public var isSyncingCalendarFeed: Bool = false
 
     public let store: LocalStore
     public let cloud: CloudClient
@@ -104,8 +110,11 @@ public final class AppStore: ObservableObject {
         self.selectedDay = CivilDate.from(epochMs: currentMs, timeZone: loaded.profile.timeZone)
 
         if !uiTestMode {
+            self.hasCalendarFeed = calendarFeedAddress() != nil
+            self.calendarFeedSyncedAt = UserDefaults.standard.object(forKey: Self.feedSyncedKey(uid: loaded.profile.ownerUid)) as? Int64 ?? 0
             replanAndPersist(syncNotifications: true)
             startTicker()
+            startCalendarFeedRefresh()
             NotificationManager.shared.configureCategories()
             NotificationManager.shared.onAction = { [weak self] actionId, targetId in
                 self?.handleNotificationAction(actionId: actionId, targetId: targetId)
@@ -195,9 +204,11 @@ public final class AppStore: ObservableObject {
                 acc[s.taskId, default: 0] += s.plannedMinutes
             }
 
+        let calibration = min(max(workspace.calibrationFactor ?? 1.0, 0.75), 1.8)
         let schedulingTasks: [SchedulingTask] = openTasks.compactMap { t in
-            let remaining = max(0, t.remainingMinutes - (activeByTask[t.id] ?? 0))
-            guard remaining > 0 else { return nil }
+            let rawRemaining = max(0, t.remainingMinutes - (activeByTask[t.id] ?? 0))
+            guard rawRemaining > 0 else { return nil }
+            let remaining = calibration == 1.0 ? rawRemaining : max(1, Int((Double(rawRemaining) * calibration).rounded(.down)))
             return SchedulingTask(
                 id: t.id,
                 deadlineAt: t.deadlineAt,
@@ -212,14 +223,16 @@ public final class AppStore: ObservableObject {
         let events = workspace.events.map(\.asSpec)
         let routines = workspace.routines.map(\.asSpec)
 
+        let modeParams = workspace.dayModeParams(for: today.epochDay)
         let reservedLayers = DailyPlanner.reservedBlocks(
             now: nowMs,
             timeZone: timeZone,
             rules: rules,
             events: events,
             routines: routines,
-            bufferMinutes: workspace.bufferMinutes,
-            adjustments: workspace.dayAdjustments
+            bufferMinutes: modeParams.bufferMinutes,
+            adjustments: workspace.dayAdjustments,
+            deferLow: modeParams.deferLowRoutines
         )
 
         let activeReserved: [TimeBlock] = workspace.sessions
@@ -251,14 +264,14 @@ public final class AppStore: ObservableObject {
             tasks: schedulingTasks,
             rules: rules,
             timeZone: timeZone,
-            activeStartMinute: workspace.profile.activeStartMinute,
-            activeEndMinute: workspace.profile.activeEndMinute,
+            activeStartMinute: modeParams.activeStartMinute,
+            activeEndMinute: modeParams.activeEndMinute,
             now: nowMs,
             busyUntilAt: workspace.profile.busyUntilAt,
             reserved: activeReserved,
-            preset: workspace.focusPreset,
+            preset: modeParams.preset ?? workspace.focusPreset,
             layerBlocks: reservedLayers,
-            bufferMinutes: workspace.bufferMinutes,
+            bufferMinutes: modeParams.bufferMinutes,
             notBefore: mergedNotBefore
         )
 
@@ -505,6 +518,9 @@ public final class AppStore: ObservableObject {
             adj.startedRoutines.insert(routineId)
             workspace.dismissedReminders.insert("routine-\(routineId)-\(epochDay)")
         }
+        var doneLog = workspace.routineDoneLog ?? [:]
+        if adj.doneRoutines.isEmpty { doneLog.removeValue(forKey: epochDay) } else { doneLog[epochDay] = adj.doneRoutines.count }
+        workspace.routineDoneLog = doneLog.filter { $0.key >= epochDay - 21 }
         workspace.dayAdjustments[epochDay] = adj
         replanAndPersist()
     }
@@ -572,6 +588,7 @@ public final class AppStore: ObservableObject {
         fresh.doneRoutines = existing.doneRoutines
         fresh.startedRoutines = existing.startedRoutines
         fresh.earliestMinute = nowMinute
+        fresh.mode = existing.mode
         workspace.dayAdjustments[dayKey] = fresh
         workspace.profile.busyUntilAt = nil
         replanAndPersist()
@@ -758,7 +775,8 @@ public final class AppStore: ObservableObject {
             let adj = workspace.adjustments(for: day.epochDay)
             let layers = DailyPlanner.dayLayers(
                 day: day, rules: rules, events: events, routines: routines,
-                bufferMinutes: workspace.bufferMinutes, adjustments: adj
+                bufferMinutes: workspace.effectiveBuffer(for: day.epochDay), adjustments: adj,
+                deferLow: workspace.dayModeParams(for: day.epochDay).deferLowRoutines
             )
             let dayEndMs = day.addingDays(1).startOfDayMs(timeZone: timeZone)
 
@@ -1181,7 +1199,7 @@ public final class AppStore: ObservableObject {
     public func checkForUpdate() async {
         isCheckingUpdate = true
         defer { isCheckingUpdate = false }
-        let version = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "2.0.4"
+        let version = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "2.1.0"
         do {
             let found = try await ReleaseUpdateChecker.checkLatest(currentVersion: version)
             availableUpdate = found
@@ -1336,6 +1354,38 @@ public final class AppStore: ObservableObject {
                 actualWorkMs: 45 * 60_000
             ),
         ]
+
+        // Refleksi Mingguan fixture: three more finished Algoritma tasks that ran ~20% over their estimates.
+        for (index, hours) in [(4, 2), (5, 3), (6, 4)] {
+            let id = "task-\(index)"
+            let finishedAt = nowMs - Int64(hours) * 86_400_000
+            ws.tasks.append(TaskItem(
+                id: id,
+                title: "Latihan Soal Algoritma \(index - 3)",
+                course: "Algoritma",
+                description: "",
+                deadlineAt: finishedAt + 3_600_000,
+                difficultyScore: 3,
+                initialEstimatedMinutes: 50,
+                remainingMinutes: 0,
+                analysisSource: .offline,
+                status: .done,
+                createdAt: finishedAt - 86_400_000,
+                completedAt: finishedAt
+            ))
+            ws.sessions.append(WorkSessionItem(
+                id: "ws-done-\(index)",
+                taskId: id,
+                state: .done,
+                plannedStartAt: finishedAt - 3_600_000,
+                plannedEndAt: finishedAt,
+                plannedMinutes: 50,
+                startedAt: finishedAt - 3_600_000,
+                endedAt: finishedAt,
+                actualWorkMs: 60 * 60_000
+            ))
+        }
+        ws.routineDoneLog = [today.epochDay - 1: 2, today.epochDay - 2: 1]
         return ws
     }
 }

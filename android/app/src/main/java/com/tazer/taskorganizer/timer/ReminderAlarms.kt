@@ -117,7 +117,7 @@ internal object ReminderAlarms {
         val database = TazerDatabase.getInstance(context)
         val dao = database.routineDao()
         val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
-        val snapshot = runtime.plannerPreferences.snapshot(uid, today.toEpochDay())
+        val snapshot = runtime.plannerPreferences.snapshot(uid, today.toEpochDay(), profile.activeStartMinute, profile.activeEndMinute)
         val rules = database.tazerDao().findFixedSchedules(uid).map { ScheduleRule(it.id, it.label, it.dayOfWeek, it.startMinute, it.endMinute) }
         val events = dao.findEvents(uid).map { it.toSpec() }
         val routines = dao.findRoutines(uid).map { it.toSpec() }
@@ -125,7 +125,7 @@ internal object ReminderAlarms {
         val layered = (0L..1L).flatMap { offset ->
             val day = today.plusDays(offset)
             val adjustments = snapshot.day(day.toEpochDay())
-            val layers = DailyPlanner.dayLayers(day, rules, events, routines, snapshot.bufferMinutes, adjustments)
+            val layers = DailyPlanner.dayLayers(day, rules, events, routines, snapshot.effectiveBuffer(day.toEpochDay()), adjustments, snapshot.paramsFor(day.toEpochDay()).deferLowRoutines)
             fun start(minute: Int) = Scheduler.localBlock(day, zone, minute, minOf(minute + 1, 1440))?.startAt
             val epoch = day.toEpochDay()
             val dayEnd = day.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
