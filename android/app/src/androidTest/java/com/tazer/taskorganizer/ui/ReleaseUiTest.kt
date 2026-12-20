@@ -792,13 +792,13 @@ class ReleaseUiTest {
                     find { it.contentDescription?.toString()?.startsWith("Pilih Latihan Presentasi") == true }?.let(::tapNode) == true
                 }
                 waitFor("Ya unavailable") { clickText("Ya") }
-                waitFor("Raised block missing") { findText("Dinaikkan ↑") != null && findText("⚠ Melebihi slot") != null }
+                waitFor("Raised block missing", 20_000L) { (findText("Dinaikkan ↑") != null && findText("⚠ Melebihi slot") != null) || run { gentleScroll(); false } }
                 assertTrue(findText("Kembalikan jadwal yang dinaikkan") != null)
                 // Let the snackbar go and lift the raised card above the + button before the screenshot.
                 waitFor("Snackbar stayed", timeoutMs = 15_000) { findText("Jadwal dinaikkan ke 14:00.") == null }
                 gentleScroll()
                 shot("$pass-5-raised")
-                waitFor("Kembalikan unavailable") { clickText("Kembalikan jadwal yang dinaikkan") }
+                waitFor("Kembalikan unavailable", 20_000L) { clickText("Kembalikan jadwal yang dinaikkan") || run { gentleScroll(upward = true); false } }
                 waitFor("Kembalikan did not restore") { findText("Dinaikkan ↑") == null }
 
                 openSettingsGroup("Notifikasi & Pengingat", "Interval pengingat")
@@ -902,7 +902,7 @@ class ReleaseUiTest {
                 assertTrue(findText("Kembalikan jadwal yang dinaikkan") != null)
                 waitFor("Snackbar stayed", timeoutMs = 15_000) { nodes { it.text?.toString()?.startsWith("Jadwal dinaikkan ke ") == true }.isEmpty() }
                 shot("$pass-4-raised-now")
-                waitFor("Kembalikan unavailable") { clickText("Kembalikan jadwal yang dinaikkan") }
+                waitFor("Kembalikan unavailable", 20_000L) { clickText("Kembalikan jadwal yang dinaikkan") || run { gentleScroll(upward = true); false } }
                 waitFor("Kembalikan did not restore") { findText("Dinaikkan ↑") == null }
                 finish()
             }
