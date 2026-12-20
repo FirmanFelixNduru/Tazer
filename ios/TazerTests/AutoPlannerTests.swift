@@ -18,8 +18,9 @@ final class AutoPlannerTests: XCTestCase {
             RoutineSpec(id: "rtAuto", title: "Review Materi", category: "Kuliah", durationMinutes: 30, daysMask: RoutineSpec.everyDay, part: .morning, fixedStartMinute: nil, priority: 2, active: true),
         ]
 
+        let adj = DayAdjustments(earliestMinute: 7 * 60)
         let layers = DailyPlanner.dayLayers(
-            day: day, rules: rules, events: events, routines: routines, bufferMinutes: 10
+            day: day, rules: rules, events: events, routines: routines, bufferMinutes: 10, adjustments: adj
         )
 
         XCTAssertEqual(layers.fixed.count, 1)
@@ -32,7 +33,8 @@ final class AutoPlannerTests: XCTestCase {
         XCTAssertFalse(pinned.displaced)
 
         let autoPlaced = layers.routines.placed.first { $0.routine.id == "rtAuto" }!
-        // Fits between pinned (07:20 + 10m = 07:30) and fixed (08:00 - 10m = 07:50)? Only 20m, so placed after Kuliah at 10:10
+        // With earliestMinute = 07:00, between pinned (07:20 + 10m = 07:30) and fixed (08:00 - 10m = 07:50) is only 20m,
+        // so 30m rtAuto is placed after Kuliah at 10:10..10:40.
         XCTAssertEqual(autoPlaced.block.start, 10 * 60 + 10)
         XCTAssertEqual(autoPlaced.block.end, 10 * 60 + 40)
 
@@ -40,7 +42,7 @@ final class AutoPlannerTests: XCTestCase {
         let nowMs = day.epochMs(atLocalMinute: 7 * 60, timeZone: jakarta)
         let reserved = DailyPlanner.reservedBlocks(
             now: nowMs, timeZone: jakarta, rules: rules, events: events, routines: routines,
-            bufferMinutes: 10, adjustments: [:]
+            bufferMinutes: 10, adjustments: [day.epochDay: adj]
         )
         let task = SchedulingTask(
             id: "t1",
