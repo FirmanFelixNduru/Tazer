@@ -937,6 +937,63 @@ class ReleaseUiTest {
         waitFor("Settings group $title did not open") { findText(marker) != null || gentleScroll() }
     }
 
+    /**
+     * v2.1.0: Lagi Sibuk with Kembalikan, Preset Hari, Refleksi Mingguan and Integrasi Kalender in Light and Dark.
+     * Screenshots go to the debug app's files dir (`v210/`) for the release composite.
+     */
+    @Test
+    fun v210FeaturesLightAndDark() = runBlocking {
+        val preferences = com.tazer.taskorganizer.data.PlannerPreferences(context)
+        val theme = ThemePreference(context)
+        val originalMode = theme.read()
+        val shots = File(context.getExternalFilesDir(null), "v210").apply { mkdirs() }
+        fun shot(name: String) {
+            automation.waitForIdle(400, 5_000)
+            SystemClock.sleep(500)
+            val bitmap = requireNotNull(automation.takeScreenshot())
+            try { FileOutputStream(File(shots, "$name.png")).use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) } } finally { bitmap.recycle() }
+        }
+        fun back() = instrumentation.uiAutomation.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK)
+        try {
+            for ((pass, mode) in listOf("light" to TazerThemeMode.LIGHT, "dark" to TazerThemeMode.DARK)) {
+                theme.save(mode)
+                launch()
+                waitFor("Hari Ini unavailable") { openTab("Hari Ini") && navigationSelected("Hari Ini") }
+                waitFor("Lagi Sibuk chip missing") { findText("Lagi Sibuk, geser jadwal molor") != null }
+                shot("$pass-1-today-strip")
+                waitFor("Lagi Sibuk unavailable") { clickText("Lagi Sibuk, geser jadwal molor") }
+                waitFor("Busy sheet missing") { findText("Sibuk sisa hari ini (pindahkan sisa ke besok)") != null }
+                shot("$pass-2-busy")
+                waitFor("+30 unavailable") { clickText("+30 mnt") }
+                waitFor("Kembalikan missing after busy shift", 20_000L) { findText("Kembalikan jadwal sebelum Lagi Sibuk") != null }
+                shot("$pass-3-busy-undo")
+                waitFor("Kembalikan unavailable") { clickText("Kembalikan jadwal sebelum Lagi Sibuk") }
+                waitFor("Kembalikan did not clear") { findText("Kembalikan jadwal sebelum Lagi Sibuk") == null }
+                waitFor("Mode chip unavailable") { nodes { it.contentDescription?.toString()?.startsWith("Preset hari:") == true }.firstOrNull()?.let(::tapNode) == true }
+                waitFor("Mode sheet missing") { findText("Akhir Pekan / Santai") != null }
+                shot("$pass-4-daymode")
+                waitFor("Weekend unavailable") { clickText("Akhir Pekan / Santai") }
+                waitFor("Weekend chip missing") { nodes { it.contentDescription?.toString()?.startsWith("Preset hari: Akhir Pekan") == true }.isNotEmpty() }
+                waitFor("Review unavailable") { clickText("Buka Refleksi Mingguan") }
+                waitFor("Review sheet missing") { findText("7 hari terakhir") != null }
+                shot("$pass-5-review")
+                back()
+                waitFor("Settings unavailable") { findText("Tampilan & Personalisasi") != null || (clickText("Pengaturan") && false) }
+                waitFor("Integrasi Kalender unavailable") { clickVisible("Integrasi Kalender") }
+                waitFor("Calendar group missing") { findText("Google Calendar (gratis)") != null || gentleScroll() }
+                shot("$pass-6-calendar-integration")
+                finish()
+            }
+        } finally {
+            val zone = java.time.ZoneId.systemDefault()
+            val today = LocalDate.now(zone).toEpochDay()
+            for (day in today - 1..today + 2) preferences.saveDay(UID, day, com.tazer.taskorganizer.domain.DayAdjustments())
+            preferences.saveDefaultMode(UID, com.tazer.taskorganizer.domain.DayMode.DEFAULT)
+            theme.save(originalMode)
+            finish()
+        }
+    }
+
     @Test
     fun scheduleSwipeOnlySelectsDatesOnTheStrip() {
         try {

@@ -1,22 +1,22 @@
 # Graph Report - Project-B  (2026-12-21)
 
 ## Corpus Check
-- 223 files · ~201,729 words
+- 223 files · ~202,123 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 28 file(s) not represented in the graph (top: .xml 19, (none) 2, .properties 2)
 
 ## Summary
-- 4469 nodes · 13280 edges · 264 communities (118 shown, 146 thin omitted)
-- Extraction: 90% EXTRACTED · 10% INFERRED · 0% AMBIGUOUS · INFERRED: 1327 edges (avg confidence: 0.86)
+- 4470 nodes · 13293 edges · 274 communities (129 shown, 145 thin omitted)
+- Extraction: 90% EXTRACTED · 10% INFERRED · 0% AMBIGUOUS · INFERRED: 1328 edges (avg confidence: 0.86)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `fbb3c036`
+- Built from commit: `2bbde926`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
 ## Community Hubs (Navigation)
-- TasksScreen
+- CourseColorUi.kt
 - handler.ts
 - AppStore
 - SchedulerTest
@@ -26,8 +26,8 @@
 - FocusRuntime
 - TaskRepositoryTest
 - Spesifikasi scheduler dan timer
-- ScheduleScreens.kt
-- TaskRepository
+- StatisticsScreen
+- NotificationManager
 - SchedulePages.kt
 - ReleaseUiTest
 - Codable
@@ -38,8 +38,8 @@
 - IcsParser
 - NeuPrimaryButton
 - TazerDao
-- TazerAccent
-- TazerApp.kt
+- BackupError
+- ScheduleScreens.kt
 - parseJson
 - String
 - PlannerPreferences
@@ -47,20 +47,20 @@
 - Int
 - IntegrationError
 - WorkSession
-- TazerDatabase
+- .addingDays
 - CalendarScreens.kt
 - PendingAuth
 - V210Tests
 - Equatable
 - Signed APK Release
 - fail
-- TaskSearchAndColorsTest
+- TaskQuery
 - RefinementTest
 - ScheduleRule
-- IcsParser.kt
+- TazerViewModel.kt
 - TazerViewModel.kt
 - ReleaseUiTest.kt
-- Neumorphic.kt
+- AccountScreens.kt
 - Claude 5.5 model mapping
 - DeadlineRange
 - package.json
@@ -73,11 +73,11 @@
 - compilerOptions
 - FocusPreset
 - publish-ios-release
-- DayPart
+- .dayLayers
 - 20261125000000_entitlement.sql
 - tazer-v1.sql
 - IcsParserTest
-- XlsxAndScheduleScanTest.kt
+- TaskCardRow
 - CivilDate
 - public.tazer_sync_pull
 - TazerViewModel
@@ -89,8 +89,8 @@
 - DayMode
 - OfflineAnalyzerTest
 - Scheduler
-- AgendaKind
-- .create
+- CivilDate
+- MainActivity.kt
 - SettingsView
 - CalendarRepository.kt
 - .create
@@ -106,11 +106,11 @@
 - AndroidIntegrationTest.kt
 - FlexibleBlock
 - providers.ts
-- WorkspaceScreen
+- TaskScreens.kt
 - supabase.ts
 - RootTab
 - StubURLProtocol
-- ScheduleTable
+- ScheduleDraft
 - TaskRepository
 - TazerState
 - ParityFeatureTests
@@ -129,14 +129,14 @@
 - Referensi visual · Neumorphic biru-putih
 - WidgetContent.kt
 - SyncJournalState
-- ScheduleDraft
-- DailyBriefingTest
+- ReminderAlarms
+- TaskFilterBar.kt
 - TaskPackage
 - CourseColors
 - CloudClientContractTests
 - NoteSpan
-- DateTimeButtons.kt
-- ScanImageButton.kt
+- SchedulePages.kt
+- CloudSyncTest
 - TaskFormSheet
 - FocusStartTest
 - AnalyzerMode
@@ -145,7 +145,7 @@
 - ImageScanTest
 - Tazer iOS 2.1.0 (sideload, gratis)
 - Per-account focus preset controls planning and breaks
-- Spesifikasi scheduler dan timer
+- DayAdjustments
 - test_ios_scripts.py
 - FocusAlarms
 - ScheduleScan.kt
@@ -160,10 +160,19 @@
 - AltStoreSourceTests
 - path
 - Tazer iOS 2.0.4 (sideload, gratis)
+- Equatable
 - .change
 - adapters.test.ts
-- ExportIcsButton
+- ReminderSound
 - DurationRange
+- RaiseVisibilityTest
+- ReminderChannelsTest
+- Cloudflare Workers Free
+- PlannerLayer
+- WeeklyReviewSheet
+- CourseColors.kt
+- FocusPresetMode
+- TaskSort
 
 ## God Nodes (most connected - your core abstractions)
 1. `TazerViewModel` - 154 edges
@@ -171,8 +180,8 @@
 3. `WorkspaceData` - 88 edges
 4. `TaskRepository` - 85 edges
 5. `FocusRuntime` - 74 edges
-6. `CivilDate` - 70 edges
-7. `ReleaseUiTest` - 70 edges
+6. `ReleaseUiTest` - 71 edges
+7. `CivilDate` - 70 edges
 8. `FocusMoment` - 62 edges
 9. `neu()` - 56 edges
 10. `AndroidIntegration` - 54 edges
@@ -180,14 +189,14 @@
 ## Surprising Connections (you probably didn't know these)
 - `Paritas v2.1.0` --references--> `WorkspaceData`  [INFERRED]
   docs/IOS_ARCHITECTURE.md → ios/Tazer/Sources/Domain/Models.swift
-- `GitHub Releases SemVer checks and signed APK distribution` --references--> `ReleaseUpdate`  [INFERRED]
-  docs/WAVE_PLAN.md → android/app/src/main/java/com/tazer/taskorganizer/integration/ReleaseUpdates.kt
 - `Slot kosong dan batas sesi` --references--> `FixedSchedule`  [INFERRED]
   docs/SCHEDULER_SPEC.md → android/app/src/main/java/com/tazer/taskorganizer/data/Entities.kt
 - `Personal pace median from completed work` --references--> `PaceCalibration`  [INFERRED]
   docs/SCHEDULER_SPEC.md → android/app/src/main/java/com/tazer/taskorganizer/domain/PaceCalibration.kt
-- `Offline queue acknowledgement and cursor` --references--> `CloudSync`  [INFERRED]
-  docs/DATA_AND_API_CONTRACT.md → android/app/src/main/java/com/tazer/taskorganizer/data/CloudSync.kt
+- `Optional analyzer subtasks negotiation` --references--> `AndroidIntegration`  [INFERRED]
+  docs/DATA_AND_API_CONTRACT.md → android/app/src/main/java/com/tazer/taskorganizer/integration/AndroidIntegration.kt
+- `Perbaikan UX (v2.0.1)` --references--> `PrimaryButton()`  [INFERRED]
+  docs/UI_NEUMORPHIC_SPEC.md → android/app/src/main/java/com/tazer/taskorganizer/ui/Neumorphic.kt
 
 ## Import Cycles
 - None detected.
@@ -197,50 +206,66 @@
 - **Agenda pada kalender lokal** — docs_data_and_api_contract_calendarevent, docs_data_and_api_contract_worksession, docs_data_and_api_contract_fixedschedule, docs_data_and_api_contract_task [EXTRACTED 1.00]
 - **Persistensi status, progres, dan sisa waktu saat jeda** — docs_scheduler_spec_paused, docs_scheduler_spec_jeda_dan_lanjutkan, docs_data_and_api_contract_worksession_pausedremainingms, docs_data_and_api_contract_worksession_pausedfromstate, docs_data_and_api_contract_worksession_workbeforesegmentms, docs_data_and_api_contract_worksession_continuousworkbeforesegmentms [INFERRED 0.95]
 
-## Communities (264 total, 146 thin omitted)
+## Communities (274 total, 145 thin omitted)
 
-### Community 0 - "TasksScreen"
-Cohesion: 0.09
-Nodes (25): TaskQuery, TaskSort, DEADLINE, DIFFICULTY, PRIORITY, SHORTEST, color(), CourseChip() (+17 more)
+### Community 0 - "CourseColorUi.kt"
+Cohesion: 0.31
+Nodes (7): color(), CourseChip(), CourseColorSetting(), courseContainer(), CourseDot(), CoursePalette, paletteContainer()
 
 ### Community 1 - "handler.ts"
 Cohesion: 0.13
 Nodes (17): TaskInput, createHandler(), Dependencies, error(), errors, json(), Readiness, readJson() (+9 more)
 
 ### Community 2 - "AppStore"
-Cohesion: 0.04
-Nodes (17): AppStore, .activeFocusSession, .canUseServerAI, .categorySuggestions, .timeZone, .today, BusyUndo, FloatingTimerDeck (+9 more)
+Cohesion: 0.05
+Nodes (11): AppStore, .activeFocusSession, .canUseServerAI, .categorySuggestions, .timeZone, BusyUndo, WorkspaceData, .body (+3 more)
+
+### Community 3 - "SchedulerTest"
+Cohesion: 0.23
+Nodes (4): DeadlineRisk, PlannedWork, SchedulePlan, SchedulerTest
 
 ### Community 4 - "ReminderAlarms.kt"
 Cohesion: 0.05
-Nodes (15): FocusDndTest, FocusNotificationSoundTest, WorkSessionState, CANCELLED, DONE, EXTENDED, OVERTIME, PAUSED (+7 more)
+Nodes (17): FocusDndTest, FocusNotificationSoundTest, WorkSessionState, CANCELLED, DONE, EXTENDED, OVERTIME, PAUSED (+9 more)
 
 ### Community 5 - "WeeklyStatistics.kt"
-Cohesion: 0.12
-Nodes (16): PaceCalibration, PaceSample, civilDate(), CourseFocus, DailyFocus, EstimateAccuracy, onTimeStreak(), StatisticsSession (+8 more)
+Cohesion: 0.08
+Nodes (21): PaceCalibration, PaceSample, CalibrationSuggestion, ReviewSession, WeeklyReview, WeeklyReviews, civilDate(), CourseFocus (+13 more)
 
 ### Community 6 - "TodayScreens.kt"
-Cohesion: 0.07
-Nodes (64): PlannerLayer, EVENT, FIXED, ROUTINE, TASK, URGENT, monthItems(), CustomValueBox() (+56 more)
+Cohesion: 0.06
+Nodes (72): PlannerLayer, EVENT, FIXED, ROUTINE, TASK, URGENT, TaskSearch, CustomValueBox() (+64 more)
 
 ### Community 9 - "Spesifikasi scheduler dan timer"
 Cohesion: 0.18
-Nodes (5): AndroidIntegration, Session, Tokens, fail(), string()
+Nodes (5): AndroidIntegration, Session, Tokens, Account, fail()
 
-### Community 10 - "ScheduleScreens.kt"
+### Community 10 - "StatisticsScreen"
+Cohesion: 0.46
+Nodes (6): DailyFocusChart(), duration(), Statistic(), StatisticsHeading(), StatisticsScreen(), toMinutes()
+
+### Community 11 - "NotificationManager"
 Cohesion: 0.08
-Nodes (12): DateSpinner(), ProfileForm(), SettingRowTitle(), SettingsGroup(), TimeField(), DailyFocusChart(), duration(), Statistic() (+4 more)
+Nodes (3): NotificationManager, SoundPlayer, UserNotifications
+
+### Community 12 - "SchedulePages.kt"
+Cohesion: 0.05
+Nodes (14): BriefingRow(), DailyBriefingSetting(), ExportIcsButton(), readDocument(), writeDocument(), formatTimer(), timerText(), CategorySetting() (+6 more)
+
+### Community 13 - "ReleaseUiTest"
+Cohesion: 0.14
+Nodes (3): ReleaseUiTest, ThemePreference, CalendarFeedUrlTest
 
 ### Community 14 - "Codable"
-Cohesion: 0.04
-Nodes (77): BackupData, BackupError, .errorDescription, invalidData, invalidFormat, tooLarge, unsupportedVersion, TazerBackupCodec (+69 more)
+Cohesion: 0.05
+Nodes (68): BackupData, AnalysisSource, ai, offline, CalendarEventItem, .asSpec, FixedScheduleItem, .asRule (+60 more)
 
 ### Community 15 - "MinuteBlock"
-Cohesion: 0.13
-Nodes (10): toSpec(), DailyPlanner, DayLayers, EventSpec, MinuteBlock, PlacedRoutine, RoutineDay, RoutineSpec (+2 more)
+Cohesion: 0.23
+Nodes (3): MinuteBlock, SchedulingTask, DailyPlannerTest
 
 ### Community 16 - "FocusEvent"
-Cohesion: 0.15
+Cohesion: 0.14
 Nodes (9): FocusNotificationTest, FocusEvent, FocusEventKind, ACTIVE, CUTOFF, DONE, EXTEND, REMINDER (+1 more)
 
 ### Community 18 - "TazerGlyph"
@@ -252,52 +277,56 @@ Cohesion: 0.23
 Nodes (9): IcsCalendar, IcsItem, Event, WeeklyBlock, IcsParser, EventLength, EventTime, Property (+1 more)
 
 ### Community 20 - "NeuPrimaryButton"
-Cohesion: 0.04
-Nodes (69): .body, TopHeaderBar, .body, formatEpochClock(), formatMinuteClock(), AgendaRowCard, .body, CalendarView (+61 more)
+Cohesion: 0.06
+Nodes (39): .today, .body, TopHeaderBar, .body, formatEpochClock(), .body, .body, .body (+31 more)
 
 ### Community 21 - "TazerDao"
 Cohesion: 0.06
 Nodes (4): CalendarDao, OpenSubtasks, RoutineDao, TazerDao
 
-### Community 22 - "TazerAccent"
-Cohesion: 0.12
-Nodes (11): AccentSwatch(), isDark(), TazerAccent, BLUE, GREEN, ORANGE, PURPLE, RED (+3 more)
+### Community 22 - "BackupError"
+Cohesion: 0.19
+Nodes (7): BackupError, .errorDescription, invalidData, invalidFormat, tooLarge, unsupportedVersion, TazerBackupCodec
+
+### Community 23 - "ScheduleScreens.kt"
+Cohesion: 0.03
+Nodes (11): dashedBorder(), neuCanvas(), DateSpinner(), AccentSwatch(), isDark(), ThemeSystemBars(), Pemetaan layar, Perbaikan UX (v2.0.1) (+3 more)
 
 ### Community 24 - "parseJson"
 Cohesion: 0.16
 Nodes (13): analyzeGemini(), analyzeGroq(), analyzeWithProvider(), geminiText(), integerSchema(), schema(), validateByok(), backendJson() (+5 more)
 
 ### Community 25 - "String"
-Cohesion: 0.08
-Nodes (19): AnalyzeTaskRequestDTO, AnalyzeTaskResponseDTO, CloudClient, CloudConfig, .isConfigured, CloudIntegrationError, aiUnavailable, emailUnverified (+11 more)
+Cohesion: 0.07
+Nodes (20): AnalyzeTaskRequestDTO, AnalyzeTaskResponseDTO, CloudClient, CloudConfig, .isConfigured, CloudIntegrationError, aiUnavailable, emailUnverified (+12 more)
 
 ### Community 26 - "PlannerPreferences"
-Cohesion: 0.12
-Nodes (3): PlannerPreferences, DayAdjustments, BusyUndo
+Cohesion: 0.11
+Nodes (5): PlannerPreferences, UserKind, GENERAL, STUDENT, WORKER
 
 ### Community 27 - "Supabase Auth"
 Cohesion: 0.09
 Nodes (33): Backend, Server secret store, account_entitlements, analysis_usage, Analyzer input validation, Android Keystore AES-GCM, Atomic quota RPC, BYOK (+25 more)
 
 ### Community 28 - "Int"
-Cohesion: 0.08
-Nodes (30): BackendErrorEnvelopeDTO, Body, DailyPlanner, DayAdjustments, .isEmpty, DayLayers, DayPart, afternoon (+22 more)
+Cohesion: 0.17
+Nodes (12): DailyPlanner, DayAdjustments, .isEmpty, DayLayers, EventSpec, MinuteBlock, .minutes, PlacedRoutine (+4 more)
 
 ### Community 29 - "IntegrationError"
 Cohesion: 0.08
 Nodes (24): IntegrationError, AI_UNAVAILABLE, AUTH_REJECTED, BROWSER_UNAVAILABLE, BYOK_GEMINI_REQUIRED, BYOK_KEY_MISSING, BYOK_REQUIRED, BYOK_STORAGE_UNAVAILABLE (+16 more)
 
 ### Community 30 - "WorkSession"
-Cohesion: 0.14
-Nodes (31): CalendarEvent, CalendarEvent(ownerUid,startEpochDay), CalendarEvent.startEpochDay dan endEpochDay, CalendarEvent.startMinute, FixedSchedule, Kalender lokal, Migrasi Room v1 ke v2, Migrasi Room v2 ke v3 (+23 more)
+Cohesion: 0.10
+Nodes (38): Android timer layer, CalendarEvent, CalendarEvent(ownerUid,startEpochDay), CalendarEvent.startEpochDay dan endEpochDay, CalendarEvent.startMinute, FixedSchedule, Kalender lokal, Migrasi Room v1 ke v2 (+30 more)
 
-### Community 31 - "TazerDatabase"
-Cohesion: 0.13
-Nodes (15): SyncCursor, SyncDevice, SyncEntry, SyncJournal, Callback, Optional analyzer subtasks negotiation, Cloud Sync Lamport version and writer tie breaker, Supabase Cloud Sync push and pull RPC (+7 more)
+### Community 31 - ".addingDays"
+Cohesion: 0.11
+Nodes (11): DayPart, afternoon, .endMinute, evening, .label, morning, night, .order (+3 more)
 
 ### Community 32 - "CalendarScreens.kt"
-Cohesion: 0.13
-Nodes (11): agendaColor(), AgendaRow(), CalendarBar(), CalendarItem, CalendarScreen(), DateCell(), MonthGrid(), MonthPicker() (+3 more)
+Cohesion: 0.19
+Nodes (10): agendaColor(), AgendaRow(), CalendarBar(), CalendarItem, CalendarScreen(), DateCell(), MonthGrid(), monthItems() (+2 more)
 
 ### Community 33 - "PendingAuth"
 Cohesion: 0.16
@@ -308,44 +337,40 @@ Cohesion: 0.07
 Nodes (34): CourseColors, CourseFocusBreakdown, .id, CourseSwatch, CourseTone, DailyFocusPoint, .id, DeadlineRange (+26 more)
 
 ### Community 36 - "Signed APK Release"
-Cohesion: 0.11
-Nodes (20): APK sideload, GitHub Releases gratis, Node.js + TypeScript, Rp 0 free tier, Signed APK Release, Cloudflare Workers Free, Web Fetch API, apksigner verify (+12 more)
+Cohesion: 0.13
+Nodes (16): GitHub Releases gratis, Signed APK Release, Doze, apksigner verify, GitHub Releases, Keystore Tazer, Awalan system prompt untuk semua peran, Claude Opus 5.5 escalation (+8 more)
 
 ### Community 37 - "fail"
-Cohesion: 0.13
-Nodes (19): Account, analysis(), analysisSubtasks(), AuthCallback, PasswordRecovery, SignedIn, ByokProvider, GEMINI (+11 more)
+Cohesion: 0.12
+Nodes (19): analysis(), analysisSubtasks(), AuthCallback, PasswordRecovery, SignedIn, ByokProvider, GEMINI, GROQ (+11 more)
 
-### Community 38 - "TaskSearchAndColorsTest"
-Cohesion: 0.24
-Nodes (3): TaskFacts, TaskSearch, TaskSearchAndColorsTest
+### Community 38 - "TaskQuery"
+Cohesion: 0.38
+Nodes (3): TaskFacts, TaskQuery, TaskSearchAndColorsTest
 
 ### Community 39 - "RefinementTest"
-Cohesion: 0.15
-Nodes (10): FlexibleBlock, FreeSlot, GapKind, BUFFER, FREE, OVERLAP, RaisePlan, TimelineGaps (+2 more)
+Cohesion: 0.20
+Nodes (8): FlexibleBlock, FreeSlot, GapKind, BUFFER, FREE, OVERLAP, TimelineGaps, RefinementTest
 
 ### Community 40 - "ScheduleRule"
-Cohesion: 0.21
-Nodes (4): FocusClock, focusDurationMs(), remainingAfterInterruption(), FocusTest
+Cohesion: 0.16
+Nodes (9): continuousWorkMs(), focusAvailableMs(), FocusClock, focusDurationMs(), FocusMoment, remainingAfterInterruption(), ScheduleRule, isOvertime() (+1 more)
 
-### Community 41 - "IcsParser.kt"
-Cohesion: 0.06
-Nodes (5): ExportBlock, ExportEvent, ExportSession, IcsWriter, IcsWriterTest
+### Community 41 - "TazerViewModel.kt"
+Cohesion: 0.09
+Nodes (9): TaskPackage, TaskPackages, ExportBlock, ExportEvent, ExportSession, IcsWriter, IntegrationException, ScanSuggestion (+1 more)
 
 ### Community 42 - "TazerViewModel.kt"
-Cohesion: 0.08
-Nodes (30): AnalysisSource, AI, OFFLINE, CalendarEvent, FixedSchedule, FixedScheduleKind, BREAK, ROUTINE (+22 more)
+Cohesion: 0.09
+Nodes (26): CalendarRepositoryTest, AnalysisSource, AI, OFFLINE, CalendarEvent, FixedSchedule, FixedScheduleKind, BREAK (+18 more)
 
-### Community 43 - "ReleaseUiTest.kt"
-Cohesion: 0.06
-Nodes (7): CalendarRepositoryTest, ActivityMonitor, FocusPresetMode, CUSTOM, DEEP_WORK, POMODORO, MainActivity
-
-### Community 44 - "Neumorphic.kt"
-Cohesion: 0.08
-Nodes (27): AccountSettings(), AmbientOrbs(), ByokForm(), LoginScreen(), LogoBadge(), NeuField(), NeuIconButton(), SecretField() (+19 more)
+### Community 44 - "AccountScreens.kt"
+Cohesion: 0.09
+Nodes (21): AccountSettings(), AmbientOrbs(), ByokForm(), LoginScreen(), LogoBadge(), NeuField(), NeuIconButton(), SecretField() (+13 more)
 
 ### Community 45 - "Claude 5.5 model mapping"
-Cohesion: 0.17
-Nodes (18): Android :app, APK Debug, Claude 5.5 model mapping, com.tazer.taskorganizer, Compose UI and ViewModel, Graphify, Impeccable, Verifikasi render Android Compose (+10 more)
+Cohesion: 0.22
+Nodes (15): Android data layer, Claude 5.5 model mapping, Compose UI and ViewModel, Impeccable, Kotlin domain, Room repository, Verifikasi render Android Compose, Analyzer offline (+7 more)
 
 ### Community 46 - "DeadlineRange"
 Cohesion: 0.29
@@ -357,47 +382,51 @@ Nodes (15): devDependencies, @types/node@^22.0.0, typescript@~5.9.3, engines, no
 
 ### Community 49 - "View"
 Cohesion: 0.07
-Nodes (32): .nowMinute, CivilDate, .epochDay, .isoDayOfWeek, .isoString, .lengthOfMonth, AddMenuRow, .body (+24 more)
+Nodes (38): formatMinuteClock(), .body, BufferEditorSheet, EventFormSheet, .body, FixedSchedulesSheet, PackageImportSheet, RescheduleSheet (+30 more)
 
 ### Community 51 - "ByokVault.kt"
-Cohesion: 0.10
-Nodes (7): ByokCredential, ByokVault, CredentialCipher, credentialStorage(), AccountUid, ByokSettings, SessionVault
+Cohesion: 0.12
+Nodes (6): ByokCredential, ByokVault, CredentialCipher, credentialStorage(), AccountUid, ByokSettings
 
 ### Community 52 - "Focus timer state machine"
-Cohesion: 0.22
-Nodes (20): Belum Selesai and Selesai tabs, OVERDUE display status, Task.status, CANCELLED session, DONE task, Durasi fokus penuh, elapsedRealtime, EXTENDED session (+12 more)
+Cohesion: 0.21
+Nodes (21): Belum Selesai and Selesai tabs, OVERDUE display status, Task.status, CANCELLED session, DONE task, Durasi fokus penuh, elapsedRealtime, EXTENDED session (+13 more)
 
 ### Community 53 - "tazer-v3.sql"
 Cohesion: 0.25
 Nodes (13): `CalendarEvent`, `FixedSchedule`, IF, index_CalendarEvent_ownerUid_startEpochDay, index_FixedSchedule_ownerUid_dayOfWeek, index_Task_id_ownerUid, index_Task_ownerUid_status_completedAt, index_WorkSession_ownerUid_state_plannedStartAt (+5 more)
 
 ### Community 54 - "CloudSync"
-Cohesion: 0.07
-Nodes (16): CloudSyncTest, Remote, CloudSync, Change, SyncResult, SyncKind, EVENT, FIXED (+8 more)
+Cohesion: 0.06
+Nodes (27): CloudSync, Change, SyncResult, SyncCursor, SyncDevice, SyncEntry, SyncJournal, SyncKind (+19 more)
 
 ### Community 55 - "compilerOptions"
 Cohesion: 0.14
 Nodes (13): compilerOptions, lib, module, noUncheckedIndexedAccess, noUnusedLocals, noUnusedParameters, outDir, rootDir (+5 more)
 
 ### Community 56 - "FocusPreset"
-Cohesion: 0.21
-Nodes (10): continuousWorkMs(), focusAvailableMs(), FocusPreset, PlannedWork, SchedulePlan, Scheduler, Option, Work (+2 more)
+Cohesion: 0.29
+Nodes (5): FocusPreset, Scheduler, Option, Work, TimeBlock
 
 ### Community 57 - "publish-ios-release"
 Cohesion: 0.05
 Nodes (45): GH_TOKEN, TAZER_BACKEND_URL, TAZER_SUPABASE_PUBLISHABLE_KEY, TAZER_SUPABASE_URL, TAZER_VERSION, VERSION, outputs, runs-on (+37 more)
 
-### Community 58 - "DayPart"
-Cohesion: 0.15
-Nodes (11): toSpec(), DayPart, AFTERNOON, EVENING, MORNING, NIGHT, CalibrationSuggestion, ReviewSession (+3 more)
+### Community 58 - ".dayLayers"
+Cohesion: 0.13
+Nodes (13): toSpec(), toSpec(), DailyPlanner, DayLayers, DayPart, AFTERNOON, EVENING, MORNING (+5 more)
 
 ### Community 59 - "20261125000000_entitlement.sql"
-Cohesion: 0.24
-Nodes (8): Android client, Supabase and providers, Tazer backend, public.account_entitlements, public.analysis_usage, public.tazer_entitlement(), public.tazer_entitlement(), tazer-db
+Cohesion: 0.15
+Nodes (13): Android client, Supabase and providers, Tazer backend, public.account_entitlements, public.analysis_usage, public.tazer_entitlement(), public.tazer_entitlement(), tazer-db (+5 more)
 
 ### Community 60 - "tazer-v1.sql"
 Cohesion: 0.29
 Nodes (11): `FixedSchedule`, IF, index_FixedSchedule_ownerUid_dayOfWeek, index_Task_id_ownerUid, index_Task_ownerUid_status_completedAt, index_WorkSession_ownerUid_state_plannedStartAt, index_WorkSession_taskId_ownerUid, room_master_table (+3 more)
+
+### Community 62 - "TaskCardRow"
+Cohesion: 0.16
+Nodes (7): TaskCardRow, TaskDetailSheet, .body, TaskFilterSheet, .body, TasksView, .doneTasks
 
 ### Community 63 - "CivilDate"
 Cohesion: 0.21
@@ -428,47 +457,51 @@ Cohesion: 0.10
 Nodes (26): integerBetween(), calendarDate(), clock(), decodedSize(), ImageExtraction, imageExtractionOutput(), imageExtractionSchema, imageInput() (+18 more)
 
 ### Community 73 - "DayMode"
-Cohesion: 0.11
-Nodes (13): PlannerSnapshot, UserKind, GENERAL, STUDENT, WORKER, DayMode, CUSTOM, DEADLINE (+5 more)
+Cohesion: 0.14
+Nodes (9): PlannerSnapshot, DayMode, CUSTOM, DEADLINE, WEEKEND, WORKDAY, DayModeParams, DayModes (+1 more)
 
 ### Community 76 - "OfflineAnalyzerTest"
 Cohesion: 0.33
 Nodes (3): OfflineAnalysis, OfflineAnalyzer, OfflineAnalyzerTest
 
 ### Community 78 - "Scheduler"
-Cohesion: 0.16
-Nodes (11): DeadlineRisk, PlannedWork, SchedulePlan, Scheduler, Option, Work, .placed, ScheduleRule (+3 more)
+Cohesion: 0.20
+Nodes (7): Scheduler, Option, Work, .placed, SchedulingTask, TimeBlock, .activeTasks
 
-### Community 80 - "AgendaKind"
-Cohesion: 0.13
-Nodes (12): AgendaEntry, .id, AgendaKind, event, fixed, .label, .legend, routine (+4 more)
+### Community 80 - "CivilDate"
+Cohesion: 0.05
+Nodes (29): .nowMinute, AgendaEntry, .id, AgendaKind, event, fixed, .label, .legend (+21 more)
+
+### Community 81 - "MainActivity.kt"
+Cohesion: 0.08
+Nodes (6): CalendarFeedStore, CourseColorStore, MainActivity, Factory, OpenDocument iCalendar import and Room journal, Repeat-safe iCalendar import identity
 
 ### Community 92 - "SettingsView"
-Cohesion: 0.05
-Nodes (8): NotificationManager, SettingsView, .briefingSection, .reminderGroupContent, TextExportDocument, .readableContentTypes, UniformTypeIdentifiers, UserNotifications
+Cohesion: 0.09
+Nodes (8): SettingsView, .body, .briefingSection, .dataAndAppContent, .reminderGroupContent, TextExportDocument, .readableContentTypes, UniformTypeIdentifiers
 
 ### Community 93 - "CalendarRepository.kt"
-Cohesion: 0.19
+Cohesion: 0.18
 Nodes (6): IcsImportTest, deleteEvent(), IcsImportCounts, IcsImportPreview, observeEvents(), previewIcs()
 
 ### Community 99 - ".decode"
-Cohesion: 0.10
-Nodes (7): CourseColorStore, TaskPackage, TaskPackages, TazerBackup, Routine, BackupAndPackageTest, PlannerDataTest
+Cohesion: 0.16
+Nodes (3): TazerBackup, Routine, PlannerDataTest
 
 ### Community 100 - "generate_assets.py"
 Cohesion: 0.25
 Nodes (6): tone(), write(), generate_app_icon(), generate_default_sound(), main(), write_png()
 
 ### Community 102 - "DailyBriefingAlarms.kt"
-Cohesion: 0.16
-Nodes (11): BriefingKind, EVENING, MORNING, BriefingMessage, BriefingSession, BriefingSettings, BriefingTask, morning() (+3 more)
+Cohesion: 0.12
+Nodes (12): BriefingKind, EVENING, MORNING, BriefingMessage, BriefingSession, BriefingSettings, BriefingTask, morning() (+4 more)
 
 ### Community 105 - "node.ts"
 Cohesion: 0.13
 Nodes (13): Env, scheduleExtractionSchema, mockDependencies(), bridgeError(), createNodeServer(), loopback, NodeEnv, requestBody() (+5 more)
 
 ### Community 108 - "RoutineRepository"
-Cohesion: 0.16
+Cohesion: 0.15
 Nodes (3): RoutinePlannerTest, RoutineDraft, RoutineRepository
 
 ### Community 109 - "DayMode"
@@ -476,64 +509,64 @@ Cohesion: 0.14
 Nodes (9): DayMode, custom, deadline, .hint, .label, weekend, workday, DayModeParams (+1 more)
 
 ### Community 114 - "ReminderSound"
-Cohesion: 0.11
-Nodes (17): ReminderSchedule, ReminderSettings, .isNever, .summary, ReminderSound, bell, .bundleFileName, chime (+9 more)
+Cohesion: 0.12
+Nodes (16): ReminderSchedule, ReminderSettings, .isNever, .summary, ReminderSound, bell, .bundleFileName, chime (+8 more)
+
+### Community 115 - "SubtaskRepository"
+Cohesion: 0.17
+Nodes (4): SubtaskDao, SubtaskDraft, SubtaskRepository, asDraft()
 
 ### Community 116 - "parseReleaseUpdate"
-Cohesion: 0.23
-Nodes (4): parseReleaseUpdate(), ReleaseUpdate, SemVer, ReleaseUpdatesTest
+Cohesion: 0.21
+Nodes (5): parseReleaseUpdate(), ReleaseUpdate, SemVer, ReleaseUpdatesTest, GitHub Releases SemVer checks and signed APK distribution
 
 ### Community 119 - "FlexibleBlock"
 Cohesion: 0.12
-Nodes (12): FlexibleBlock, .uniqueKey, FreeSlot, .usable, GapKind, buffer, free, overlap (+4 more)
+Nodes (11): FlexibleBlock, .uniqueKey, FreeSlot, .usable, GapKind, buffer, free, overlap (+3 more)
 
 ### Community 120 - "providers.ts"
 Cohesion: 0.20
 Nodes (18): realHandler(), imageInstructions(), scheduleInstructions(), geminiConfig(), geminiImage(), geminiOutput(), geminiSubtaskSchema, groqOutput() (+10 more)
 
-### Community 121 - "WorkspaceScreen"
-Cohesion: 0.09
-Nodes (30): DeferFocusDialog(), ExtensionDialog(), focusClock(), FocusPermissionsDialog(), FocusRhythm(), FocusScreen(), formatTimer(), timerText() (+22 more)
+### Community 121 - "TaskScreens.kt"
+Cohesion: 0.07
+Nodes (29): DeferFocusDialog(), ExtensionDialog(), focusClock(), FocusPermissionsDialog(), FocusRhythm(), FocusScreen(), ImageSource, rememberImageSource() (+21 more)
 
 ### Community 122 - "supabase.ts"
 Cohesion: 0.24
 Nodes (12): Analysis, analysisOutput(), analysisSubtasks(), isUtcTimestamp(), object(), taskInput(), httpsOrigin(), invalidAuthCodes (+4 more)
 
 ### Community 123 - "RootTab"
-Cohesion: 0.10
-Nodes (15): RootTab, calendar, .icon, .id, statistics, tasks, .title, today (+7 more)
+Cohesion: 0.08
+Nodes (19): Combine, RootTab, calendar, .icon, .id, statistics, tasks, .title (+11 more)
 
-### Community 124 - "StubURLProtocol"
-Cohesion: 0.14
-Nodes (3): StubURLProtocol, Tazer, XCTest
-
-### Community 125 - "ScheduleTable"
-Cohesion: 0.26
-Nodes (3): ScheduleTable, Columns, ScheduleImportTest
+### Community 125 - "ScheduleDraft"
+Cohesion: 0.08
+Nodes (12): XlsxReader, PreviewRow, ScheduleDraft, SchedulePreview, ScheduleTable, Columns, TableImport, DraftEditor() (+4 more)
 
 ### Community 126 - "TaskRepository"
-Cohesion: 0.13
-Nodes (4): FocusChange, PlannerLayers, FocusMoment, isOvertime()
+Cohesion: 0.09
+Nodes (3): FocusChange, PlannerLayers, TaskRepository
 
 ### Community 131 - "TazerState"
-Cohesion: 0.16
+Cohesion: 0.17
 Nodes (10): AgendaEntry, AgendaKind, EVENT, FIXED, ROUTINE, TASK, CalendarMonth, CalendarView (+2 more)
 
 ### Community 132 - "ParityFeatureTests"
-Cohesion: 0.13
-Nodes (4): ImageExtraction, ImageScan, ParityFeatureTests, UIKit
+Cohesion: 0.11
+Nodes (6): AVFoundation, Foundation, ImageExtraction, ImageScan, ParityFeatureTests, UIKit
 
 ### Community 133 - "Sendable"
 Cohesion: 0.22
 Nodes (8): IcsCodec, IcsExportBlock, IcsExportEvent, IcsExportSession, IcsParsedItem, event, weeklyBlock, IcsParseResult
 
 ### Community 134 - "LocalStore"
-Cohesion: 0.17
-Nodes (3): KeychainVault, LocalStore, .deviceWriterId
+Cohesion: 0.12
+Nodes (5): DisplayPreferences, KeychainVault, LocalStore, .deviceWriterId, Security
 
 ### Community 135 - "ReminderSettings"
-Cohesion: 0.06
-Nodes (14): ReminderChannelsTest, ReminderSchedule, ReminderSettings, ReminderSound, BELL, CHIME, DEFAULT, MARIMBA (+6 more)
+Cohesion: 0.31
+Nodes (4): ReminderSchedule, ReminderSettings, ReminderTarget, ReminderScheduleTest
 
 ### Community 137 - "base"
 Cohesion: 0.07
@@ -551,6 +584,10 @@ Nodes (6): .weeklyReview, CalibrationSuggestion, .deviationPercent, WeeklyReview
 Cohesion: 0.17
 Nodes (7): FormChoices, RepeatChoice, CUSTOM, EVERY_DAY, THRICE, WEEKDAYS, WEEKEND
 
+### Community 147 - "TazerScreenshotTests"
+Cohesion: 0.11
+Nodes (5): CodecAndBackendDTOTests, RemindersTests, TazerScreenshotTests, Tazer, XCTest
+
 ### Community 153 - "generate_altstore_source.py"
 Cohesion: 0.16
 Nodes (13): build_source(), build_version(), check_remote(), cmd_generate(), cmd_validate(), is_https_url(), load_existing_versions(), main() (+5 more)
@@ -561,51 +598,43 @@ Nodes (7): FocusDnd, FocusDndAction, focusDndAction(), INSTALL, KEEP, WITHDRAW, 
 
 ### Community 155 - "Referensi visual · Neumorphic biru-putih"
 Cohesion: 0.17
-Nodes (12): 1. Login (mengikuti `login-neumorphic-blue-reference.jpg`), 2. Seluruh aplikasi (mengikuti `app-ui-neumorphic-mobile-reference.jpg`, warna diganti biru-putih), 4. Saran per peran, 5. Filter tugas v1.9.1 (mengikuti `task-filter-dropdown-reference.jpg`), 6. Gerbang persetujuan, Aksesibilitas (wajib, `impeccable` craft floor), Aset, Audit highlight biru (v1.9.1) (+4 more)
+Nodes (11): SessionVault, 1. Login (mengikuti `login-neumorphic-blue-reference.jpg`), 2. Seluruh aplikasi (mengikuti `app-ui-neumorphic-mobile-reference.jpg`, warna diganti biru-putih), 4. Saran per peran, 6. Gerbang persetujuan, Aksesibilitas (wajib, `impeccable` craft floor), Aset, Referensi visual · Neumorphic biru-putih (+3 more)
 
 ### Community 156 - "WidgetContent.kt"
 Cohesion: 0.12
 Nodes (16): FocusWidgetTest, FocusLink, FocusLinkKind, ACTIVE, EXTEND, REMINDER, TazerThemeMode, DARK (+8 more)
 
 ### Community 159 - "SyncJournalState"
-Cohesion: 0.22
-Nodes (4): SyncRowDTO, SyncJournalState, .hasPending, SyncEngineTests
+Cohesion: 0.27
+Nodes (3): SyncJournalState, .hasPending, SyncEngineTests
 
-### Community 160 - "ScheduleDraft"
-Cohesion: 0.31
-Nodes (7): PreviewRow, ScheduleDraft, SchedulePreview, TableImport, DraftEditor(), ImportBatch, SchedulePreviewSheet()
+### Community 161 - "TaskFilterBar.kt"
+Cohesion: 0.24
+Nodes (7): FilterButton(), FilteredEmpty(), FilterPill(), SearchPill(), SheetHeading(), TaskFilterBar(), TaskFilterSheet()
 
 ### Community 162 - "TaskPackage"
 Cohesion: 0.18
 Nodes (7): TaskPackage, TaskPackageError, corrupt, .errorDescription, newerVersion, notFound, TaskPackages
-
-### Community 163 - "CourseColors"
-Cohesion: 0.27
-Nodes (3): CourseColors, CourseSwatch, CourseTone
 
 ### Community 164 - "CloudClientContractTests"
 Cohesion: 0.16
 Nodes (9): Arsitektur Tazer iOS (SwiftUI, v2.1.0), Batasan, Cloud Sync iOS (paritas Android `CloudSync.kt`), Lapisan (`ios/Tazer/Sources`), Paritas v2.1.0, Rilis, Target dan biaya, Verifikasi (`.github/workflows/ios-build.yml`, macOS) (+1 more)
 
 ### Community 166 - "NoteSpan"
-Cohesion: 0.33
-Nodes (7): NoteBlock, Bullet, Heading, Paragraph, NoteSpan, ReleaseNotes, styled()
+Cohesion: 0.35
+Nodes (6): NoteBlock, Bullet, Heading, Paragraph, NoteSpan, ReleaseNotes
 
-### Community 167 - "DateTimeButtons.kt"
+### Community 167 - "SchedulePages.kt"
 Cohesion: 0.13
-Nodes (8): BriefingRow(), DailyBriefingSetting(), NumberWheel(), PickerButton(), PickerDateButton(), PickerTimeButton(), platformTheme(), TimeSpinner()
-
-### Community 168 - "ScanImageButton.kt"
-Cohesion: 0.11
-Nodes (12): captureUri(), ImageSource, rememberImageSource(), ScanImageButton(), ScanReview(), ChecklistItem, checklistItem(), SubtaskEditor() (+4 more)
+Nodes (24): NumberWheel(), PickerButton(), PickerDateButton(), PickerTimeButton(), platformTheme(), TimeSpinner(), ColorChoice(), decodeText() (+16 more)
 
 ### Community 173 - "AnalyzerMode"
 Cohesion: 0.50
 Nodes (4): AnalyzerMode, BYOK, CLOUD, OFFLINE
 
 ### Community 174 - "Foundation"
-Cohesion: 0.09
-Nodes (14): AVFoundation, Combine, Foundation, DisplayPreferences, BusyMode, .label, .minutes, plus15 (+6 more)
+Cohesion: 0.15
+Nodes (9): BusyMode, .label, .minutes, plus15, plus30, plus60, restOfDay, BusyOutcome (+1 more)
 
 ### Community 177 - "NeumorphicTokensTest.kt"
 Cohesion: 0.36
@@ -619,9 +648,9 @@ Nodes (3): Baru di 2.1.0, Pasang & update (SideStore / AltStore), Tazer iOS 2.1.
 Cohesion: 1.00
 Nodes (3): Scoped DND rule and rollback on leaving a countdown, Release 1.4.0 gate and signed upgrade, Per-account focus preset controls planning and breaks
 
-### Community 190 - "Spesifikasi scheduler dan timer"
-Cohesion: 0.19
-Nodes (13): Android data layer, Android timer layer, Kotlin domain, Room repository, Analisis offline, Analyzer offline, Android timer dan pemulihan, Priority Ranking Engine (+5 more)
+### Community 190 - "DayAdjustments"
+Cohesion: 0.32
+Nodes (3): DayAdjustments, RaisePlan, BusyUndo
 
 ### Community 197 - "ScheduleScan.kt"
 Cohesion: 0.54
@@ -629,15 +658,15 @@ Nodes (5): extractScheduleWithGemini(), scheduleInstructions(), ScheduleScan, sc
 
 ### Community 200 - "DATA_AND_API_CONTRACT.md"
 Cohesion: 0.07
-Nodes (31): Aturan global, Batas modul dan struktur target, Handoff `i-have-adhd`, i-have-adhd handoff, Pemeriksaan sebelum handoff, Ponytail, Tazer (Task Organizer), Tim Orkestra Claude 5.5 (+23 more)
+Nodes (33): Android :app, APK Debug, Aturan global, Batas modul dan struktur target, com.tazer.taskorganizer, Graphify, Handoff `i-have-adhd`, i-have-adhd handoff (+25 more)
 
 ### Community 201 - "TazerUITests"
 Cohesion: 0.22
 Nodes (8): name, settings, targets, TazerUITests, deploymentTarget, platform, settings, type
 
 ### Community 202 - "Test"
-Cohesion: 0.14
-Nodes (9): BusyMode, PLUS_15, PLUS_30, PLUS_60, REST_OF_DAY, BusyOutcome, BusyShift, BusyShiftTest (+1 more)
+Cohesion: 0.20
+Nodes (8): BusyMode, PLUS_15, PLUS_30, PLUS_60, REST_OF_DAY, BusyOutcome, BusyShift, BusyShiftTest
 
 ### Community 203 - "TazerTests"
 Cohesion: 0.25
@@ -663,33 +692,57 @@ Nodes (5): buildPhase, path, sources, sources, sources
 Cohesion: 0.50
 Nodes (3): Baru di 2.0.4, Pasang & update dalam 3 langkah (SideStore / AltStore), Tazer iOS 2.0.4 (sideload, gratis)
 
+### Community 210 - "Equatable"
+Cohesion: 0.35
+Nodes (6): BackendErrorEnvelopeDTO, Body, DeadlineRisk, PlannedWork, SchedulePlan, ScheduleRule
+
 ### Community 214 - "adapters.test.ts"
 Cohesion: 0.22
 Nodes (7): analysisSchema, auth, entitlement, env, input, result, suggested
+
+### Community 215 - "ReminderSound"
+Cohesion: 0.22
+Nodes (7): ReminderSound, BELL, CHIME, DEFAULT, MARIMBA, PULSE, SILENT
 
 ### Community 216 - "DurationRange"
 Cohesion: 0.33
 Nodes (5): DurationRange, ALL, LONG, MEDIUM, SHORT
 
+### Community 266 - "Cloudflare Workers Free"
+Cohesion: 0.33
+Nodes (7): APK sideload, Node.js + TypeScript, Rp 0 free tier, Cloudflare Workers Free, Web Fetch API, Worker secrets, Wrangler
+
+### Community 267 - "PlannerLayer"
+Cohesion: 0.29
+Nodes (7): PlannerLayer, event, fixed, .label, routine, task, urgent
+
+### Community 271 - "FocusPresetMode"
+Cohesion: 0.40
+Nodes (4): FocusPresetMode, CUSTOM, DEEP_WORK, POMODORO
+
+### Community 272 - "TaskSort"
+Cohesion: 0.40
+Nodes (5): TaskSort, DEADLINE, DIFFICULTY, PRIORITY, SHORTEST
+
 ## Knowledge Gaps
-- **391 isolated node(s):** `STUDENT`, `WORKER`, `GENERAL`, `PLUS_15`, `PLUS_30` (+386 more)
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 1060 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **146 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+- **391 isolated node(s):** `PasswordRecovery`, `DEADLINE`, `DIFFICULTY`, `PRIORITY`, `SHORTEST` (+386 more)
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 1061 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **145 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `AppStore` connect `AppStore` to `String`, `Sendable`, `LocalStore`, `TaskFormSheet`, `.build`, `Foundation`, `Codable`, `AgendaKind`, `View`, `SettingsView`, `NeuPrimaryButton`, `String`, `RootTab`, `Int`, `SyncJournalState`?**
-  _High betweenness centrality (0.123) - this node is a cross-community bridge._
+- **Why does `TazerViewModel` connect `TazerViewModel` to `WeeklyStatistics.kt`, `TodayScreens.kt`, `FocusRuntime`, `Spesifikasi scheduler dan timer`, `SchedulePages.kt`, `PlannerPreferences`, `WidgetContent.kt`, `CalendarScreens.kt`, `SchedulePages.kt`, `TazerViewModel.kt`, `TazerViewModel.kt`, `AccountScreens.kt`, `.updateDay`, `.focusAction`, `CloudSync`, `.runAction`, `.saveReminders`, `.publishPlanner`, `.enter`, `MainActivity.kt`, `.change`, `.decode`, `RoutineRepository`, `SubtaskRepository`, `TaskScreens.kt`, `TaskRepository`?**
+  _High betweenness centrality (0.100) - this node is a cross-community bridge._
 - **Are the 7 inferred relationships involving `AppStore` (e.g. with `.buildMonthEntries()` and `.body`) actually correct?**
   _`AppStore` has 7 INFERRED edges - model-reasoned connections that need verification._
-- **What connects `STUDENT`, `WORKER`, `GENERAL` to the rest of the system?**
+- **What connects `PasswordRecovery`, `DEADLINE`, `DIFFICULTY` to the rest of the system?**
   _391 weakly-connected nodes found - possible documentation gaps or missing edges._
-- **Should `TasksScreen` be split into smaller, more focused modules?**
-  _Cohesion score 0.09206349206349207 - nodes in this community are weakly interconnected._
-- **Why does `TazerViewModel` connect `TazerViewModel` to `TasksScreen`, `WeeklyStatistics.kt`, `TodayScreens.kt`, `FocusRuntime`, `Spesifikasi scheduler dan timer`, `ScheduleScreens.kt`, `TaskRepository`, `SchedulePages.kt`, `PlannerPreferences`, `WidgetContent.kt`, `CalendarScreens.kt`, `ScanImageButton.kt`, `IcsParser.kt`, `TazerViewModel.kt`, `ReleaseUiTest.kt`, `Neumorphic.kt`, `.updateDay`, `.focusAction`, `CloudSync`, `.runAction`, `.saveReminders`, `.publishPlanner`, `.enter`, `.create`, `.change`, `.decode`, `RoutineRepository`, `SubtaskRepository`, `WorkspaceScreen`?**
-  _High betweenness centrality (0.090) - this node is a cross-community bridge._
-- **Are the 50 inferred relationships involving `WorkspaceData` (e.g. with `Paritas v2.1.0` and `.activeFocusSession`) actually correct?**
-  _`WorkspaceData` has 50 INFERRED edges - model-reasoned connections that need verification._
 - **Should `handler.ts` be split into smaller, more focused modules?**
   _Cohesion score 0.13105413105413105 - nodes in this community are weakly interconnected._
+- **Why does `AppStore` connect `AppStore` to `String`, `Sendable`, `LocalStore`, `TaskFormSheet`, `WeeklyReviewSheet`, `Int`, `.build`, `Codable`, `CivilDate`, `View`, `NeuPrimaryButton`, `String`, `RootTab`, `SettingsView`, `TaskCardRow`, `SyncJournalState`?**
+  _High betweenness centrality (0.064) - this node is a cross-community bridge._
+- **Are the 50 inferred relationships involving `WorkspaceData` (e.g. with `Paritas v2.1.0` and `.activeFocusSession`) actually correct?**
+  _`WorkspaceData` has 50 INFERRED edges - model-reasoned connections that need verification._
+- **Should `AppStore` be split into smaller, more focused modules?**
+  _Cohesion score 0.04647066793117464 - nodes in this community are weakly interconnected._
