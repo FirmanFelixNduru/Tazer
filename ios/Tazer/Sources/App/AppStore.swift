@@ -1199,7 +1199,7 @@ public final class AppStore: ObservableObject {
     public func checkForUpdate() async {
         isCheckingUpdate = true
         defer { isCheckingUpdate = false }
-        let version = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "2.1.0"
+        let version = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "2.1.1"
         do {
             let found = try await ReleaseUpdateChecker.checkLatest(currentVersion: version)
             availableUpdate = found

@@ -153,7 +153,7 @@ public struct SettingsView: View {
                     index: 4,
                     icon: "externaldrive.fill",
                     title: "Data & Aplikasi",
-                    summary: "Backup JSON · .ics · Tazer iOS v2.1.0"
+                    summary: "Backup JSON · .ics · Tazer iOS v2.1.1"
                 ) {
                     dataAndAppContent
                 }
