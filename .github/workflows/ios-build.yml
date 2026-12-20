@@ -6,6 +6,8 @@ on:
     paths:
       - "ios/**"
       - ".github/workflows/ios-build.yml"
+    # Tag `ios-vX.Y.Z` menerbitkan pre-release + memperbarui docs/altstore-source.json (job publish di bawah).
+    tags: ["ios-v*"]
   pull_request:
     paths:
       - "ios/**"
@@ -20,9 +22,26 @@ jobs:
     runs-on: macos-latest
     timeout-minutes: 35
 
+    outputs:
+      version: ${{ steps.ver.outputs.version }}
+      build: ${{ steps.ver.outputs.build }}
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Read iOS version from ios/project.yml
+        id: ver
+        run: |
+          VERSION=$(sed -n 's/^ *MARKETING_VERSION: *"\([0-9.]*\)".*/\1/p' ios/project.yml | head -1)
+          BUILD=$(sed -n 's/^ *CURRENT_PROJECT_VERSION: *"\([0-9]*\)".*/\1/p' ios/project.yml | head -1)
+          test -n "$VERSION" && test -n "$BUILD"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "build=$BUILD" >> "$GITHUB_OUTPUT"
+          echo "Tazer iOS $VERSION (build $BUILD)"
+
+      - name: Unit-test iOS helper scripts (altstore source + secret scan)
+        run: python3 -m unittest -v ios/scripts/test_ios_scripts.py
 
       - name: Show Xcode & install XcodeGen + Pillow
         run: |
@@ -103,7 +122,7 @@ jobs:
             ios/build/screenshots
           /tmp/tazer-venv/bin/python ios/scripts/stitch_screenshots.py \
             ios/build/screenshots \
-            ios/build/Tazer-iOS-v2.0.3-verification-composite.png
+            ios/build/Tazer-iOS-v${{ steps.ver.outputs.version }}-verification-composite.png
 
       - name: Build Unsigned Release Device App (iphoneos arm64)
         env:
@@ -133,20 +152,22 @@ jobs:
         run: |
           APP_PATH="ios/build/DerivedData/Build/Products/Release-iphoneos/Tazer.app"
           test -d "$APP_PATH"
-          rm -rf ios/build/Payload ios/build/Tazer-iOS-v2.0.3.ipa ios/build/SHA256SUMS.txt
+          rm -rf ios/build/Payload ios/build/Tazer-iOS-v${{ steps.ver.outputs.version }}.ipa ios/build/SHA256SUMS.txt
           mkdir -p ios/build/Payload
           cp -R "$APP_PATH" ios/build/Payload/Tazer.app
-          (cd ios/build && zip -qr Tazer-iOS-v2.0.3.ipa Payload)
-          (cd ios/build && shasum -a 256 Tazer-iOS-v2.0.3.ipa > SHA256SUMS.txt)
+          (cd ios/build && zip -qr Tazer-iOS-v${{ steps.ver.outputs.version }}.ipa Payload)
+          (cd ios/build && shasum -a 256 Tazer-iOS-v${{ steps.ver.outputs.version }}.ipa > SHA256SUMS.txt)
           cat ios/build/SHA256SUMS.txt
 
       - name: Verify IPA Structure, arm64, 6 WAV Sounds & Zero Paid Entitlements
+        env:
+          TAZER_VERSION: ${{ steps.ver.outputs.version }}
         run: |
           python3 - <<'PY'
-          import plistlib, re, subprocess, wave, zipfile
+          import os, plistlib, subprocess, wave, zipfile
           from pathlib import Path
 
-          ipa = Path("ios/build/Tazer-iOS-v2.0.3.ipa")
+          ipa = Path("ios/build/Tazer-iOS-v${{ steps.ver.outputs.version }}.ipa")
           assert ipa.exists() and ipa.stat().st_size > 100_000, "IPA missing or too small"
 
           with zipfile.ZipFile(ipa, "r") as zf:
@@ -156,7 +177,7 @@ jobs:
 
               plist = plistlib.loads(zf.read("Payload/Tazer.app/Info.plist"))
               assert plist.get("CFBundleIdentifier") == "com.tazer.taskorganizer", f"Unexpected bundle id: {plist.get('CFBundleIdentifier')}"
-              assert plist.get("CFBundleShortVersionString") == "2.0.3", f"Unexpected version: {plist.get('CFBundleShortVersionString')}"
+              assert plist.get("CFBundleShortVersionString") == os.environ["TAZER_VERSION"], f"Unexpected version: {plist.get('CFBundleShortVersionString')}"
               assert plist.get("MinimumOSVersion") == "16.0", f"Unexpected MinimumOSVersion: {plist.get('MinimumOSVersion')}"
 
               expected_wavs = [
@@ -199,36 +220,116 @@ jobs:
           for token in forbidden_entitlements:
               assert token not in binary_bytes, f"Forbidden paid entitlement found in binary: {token}"
 
-          # Secret scan over ios/ sources and Info.plist
-          secret_patterns = [
-              re.compile(r"sb_secret_[A-Za-z0-9_-]{10,}"),
-              re.compile(r"service_role"),
-              re.compile(r"AIzaSy[A-Za-z0-9_-]{20,}"),
-              re.compile(r"gsk_[A-Za-z0-9_-]{20,}"),
-              re.compile(r"-----BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY-----"),
-          ]
-          for p in Path("ios").rglob("*"):
-              if not p.is_file() or "build" in p.parts or p.suffix in (".wav", ".png"):
-                  continue
-              text = p.read_text(encoding="utf-8", errors="ignore")
-              for pat in secret_patterns:
-                  assert not pat.search(text), f"Secret pattern {pat.pattern} matched in {p}"
-
-          print("ALL IPA STRUCTURE, WAV, ARM64, ENTITLEMENT, AND SECRET CHECKS PASSED!")
+          print("ALL IPA STRUCTURE, WAV, ARM64, AND ENTITLEMENT CHECKS PASSED!")
           PY
+
+      - name: Secret Scan IPA Contents (Info.plist, resources, binary strings) + ios/ sources
+        run: |
+          IPA="ios/build/Tazer-iOS-v${{ steps.ver.outputs.version }}.ipa"
+          python3 ios/scripts/scan_ipa_secrets.py --ipa "$IPA" --sources ios
+          # Cadangan independen: `strings` pada binary Mach-O tidak boleh memuat pola secret.
+          strings -a -n 8 ios/build/Payload/Tazer.app/Tazer > ios/build/binary-strings.txt
+          wc -l ios/build/binary-strings.txt
+          if grep -E -n 'sb_secret_[A-Za-z0-9_-]{10,}|service_role|AIzaSy[A-Za-z0-9_-]{20,}|gsk_[A-Za-z0-9_-]{20,}|-----BEGIN [A-Z ]*PRIVATE KEY|ghp_[A-Za-z0-9]{30,}|github_pat_' ios/build/binary-strings.txt; then
+            echo "::error::Secret pattern ditemukan pada string binary"; exit 1
+          fi
+          echo "strings(binary): 0 temuan"
+
+      - name: Generate & Validate altstore-source.json (SideStore / AltStore Source v2)
+        run: |
+          VERSION="${{ steps.ver.outputs.version }}"
+          IPA="ios/build/Tazer-iOS-v${VERSION}.ipa"
+          printf 'Tazer iOS v%s: sinkronisasi cloud dua arah (jurnal versi/writer), Smart Daily Briefing, scan foto tugas (PRO), impor/bagikan paket tugas, dan pembaruan 1-ketukan lewat SideStore/AltStore.\n' "$VERSION" > ios/build/source-notes.md
+          python3 ios/scripts/generate_altstore_source.py generate \
+            --ipa "$IPA" --version "$VERSION" --build "${{ steps.ver.outputs.build }}" --tag "ios-v${VERSION}" \
+            --date "$(date -u +%Y-%m-%d)" --notes-file ios/build/source-notes.md \
+            --existing docs/altstore-source.json --output ios/build/altstore-source.json
+          python3 ios/scripts/generate_altstore_source.py validate ios/build/altstore-source.json --ipa "$IPA"
+          python3 - <<'PY'
+          import json, os
+          src = json.load(open("ios/build/altstore-source.json", encoding="utf-8"))
+          latest = src["apps"][0]["versions"][0]
+          ipa = f"ios/build/Tazer-iOS-v{latest['version']}.ipa"
+          assert latest["size"] == os.path.getsize(ipa), "size tidak cocok dengan IPA aktual"
+          assert src["apps"][0]["versions"][0]["version"] == max((v["version"] for v in src["apps"][0]["versions"]), key=lambda s: tuple(map(int, s.split(".")))), "versi terbaru harus pertama"
+          print("altstore-source.json OK:", latest["version"], latest["size"], latest["downloadURL"])
+          PY
+
+      - name: Upload altstore-source.json Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: altstore-source
+          path: ios/build/altstore-source.json
+          retention-days: 30
 
       - name: Upload Unsigned IPA & Checksum Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Tazer-iOS-v2.0.3-ipa
+          name: Tazer-iOS-v${{ steps.ver.outputs.version }}-ipa
           path: |
-            ios/build/Tazer-iOS-v2.0.3.ipa
+            ios/build/Tazer-iOS-v${{ steps.ver.outputs.version }}.ipa
             ios/build/SHA256SUMS.txt
           retention-days: 30
 
       - name: Upload Visual Verification Composite Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Tazer-iOS-v2.0.3-verification-composite
-          path: ios/build/Tazer-iOS-v2.0.3-verification-composite.png
+          name: Tazer-iOS-v${{ steps.ver.outputs.version }}-verification-composite
+          path: ios/build/Tazer-iOS-v${{ steps.ver.outputs.version }}-verification-composite.png
           retention-days: 30
+
+  publish-ios-release:
+    name: Publish pre-release ios-v* + update altstore-source.json
+    if: startsWith(github.ref, 'refs/tags/ios-v')
+    needs: ios-build-and-verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ needs.ios-build-and-verify.outputs.version }}
+    steps:
+      - name: Checkout main (to commit docs/altstore-source.json)
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Verify tag matches built version
+        run: |
+          test "${GITHUB_REF_NAME}" = "ios-v${VERSION}" || { echo "::error::Tag ${GITHUB_REF_NAME} != ios-v${VERSION}"; exit 1; }
+
+      - name: Download IPA & source artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: dl
+
+      - name: Create GitHub pre-release (never touches releases/latest of Android)
+        run: |
+          IPA="dl/Tazer-iOS-v${VERSION}-ipa/Tazer-iOS-v${VERSION}.ipa"
+          SUMS="dl/Tazer-iOS-v${VERSION}-ipa/SHA256SUMS.txt"
+          test -f "$IPA" && test -f "$SUMS"
+          NOTES="docs/ios-release-notes/${VERSION}.md"
+          test -f "$NOTES"
+          if gh release view "ios-v${VERSION}" >/dev/null 2>&1; then
+            gh release upload "ios-v${VERSION}" "$IPA" "$SUMS" --clobber
+          else
+            gh release create "ios-v${VERSION}" "$IPA" "$SUMS" --prerelease --title "Tazer iOS ${VERSION} (sideload)" --notes-file "$NOTES" --verify-tag
+          fi
+
+      - name: Commit updated docs/altstore-source.json
+        run: |
+          cp dl/altstore-source/altstore-source.json docs/altstore-source.json
+          python3 ios/scripts/generate_altstore_source.py validate docs/altstore-source.json
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/altstore-source.json
+          if git diff --cached --quiet; then echo "Tidak ada perubahan source"; else
+            git commit -m "Update altstore-source.json for ios-v${VERSION} [skip ci]"
+            git push origin HEAD:main
+          fi
+
+      - name: Verify published source (HTTP 200, size, URL)
+        run: |
+          python3 ios/scripts/generate_altstore_source.py validate docs/altstore-source.json --remote

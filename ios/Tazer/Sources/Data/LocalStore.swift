@@ -21,6 +21,7 @@ public final class LocalStore {
     private let defaults: UserDefaults
     private let prefsKey = "tazer_display_prefs_v1"
     private let writerKey = "tazer_sync_writer_uuid_v1"
+    private let briefingKey = "tazer_daily_briefing_v1"
     private let encoder: JSONEncoder
     private let decoder: JSONDecoder
 
@@ -81,6 +82,47 @@ public final class LocalStore {
         } catch {
             // Keep running cleanly; UI state remains consistent in memory.
         }
+    }
+
+    // MARK: Cloud Sync journal (per UID) & Daily Briefing settings (per perangkat)
+
+    public func loadSyncJournal(uid: String) -> SyncJournalState {
+        guard let data = try? Data(contentsOf: journalURL(for: uid)),
+              let journal = try? decoder.decode(SyncJournalState.self, from: data) else {
+            return SyncJournalState()
+        }
+        return journal
+    }
+
+    public func saveSyncJournal(_ journal: SyncJournalState, uid: String) {
+        do {
+            try FileManager.default.createDirectory(at: baseDirectory, withIntermediateDirectories: true)
+            try encoder.encode(journal).write(to: journalURL(for: uid), options: [.atomic])
+        } catch {
+            // Jurnal dibangun ulang dari workspace pada sinkronisasi berikutnya.
+        }
+    }
+
+    public func loadBriefingSettings() -> BriefingSettings {
+        guard let data = defaults.data(forKey: briefingKey),
+              let settings = try? decoder.decode(BriefingSettings.self, from: data) else {
+            return BriefingSettings()
+        }
+        var fixed = settings
+        if !(0..<1440).contains(fixed.morningMinute) { fixed.morningMinute = 7 * 60 }
+        if !(0..<1440).contains(fixed.eveningMinute) { fixed.eveningMinute = 21 * 60 }
+        return fixed
+    }
+
+    public func saveBriefingSettings(_ settings: BriefingSettings) {
+        if let data = try? encoder.encode(settings) {
+            defaults.set(data, forKey: briefingKey)
+        }
+    }
+
+    private func journalURL(for uid: String) -> URL {
+        let safe = uid.replacingOccurrences(of: "[^A-Za-z0-9_-]", with: "_", options: .regularExpression)
+        return baseDirectory.appendingPathComponent("syncjournal_\(safe).json")
     }
 
     private func fileURL(for uid: String) -> URL {

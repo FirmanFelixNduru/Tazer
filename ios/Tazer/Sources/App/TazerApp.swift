@@ -8,6 +8,7 @@ struct TazerApp: App {
         WindowGroup {
             RootShellView()
                 .environmentObject(appStore)
+                .onOpenURL { url in appStore.openPackageLink(url) }
         }
     }
 }
@@ -86,6 +87,11 @@ struct RootShellView: View {
         .animation(.easeOut(duration: 0.2), value: appStore.toastMessage)
         .environment(\.neu, palette)
         .preferredColorScheme(preferredScheme)
+        .sheet(isPresented: $appStore.showPackageForm) {
+            TaskFormSheet(editingTask: nil)
+                .environmentObject(appStore)
+                .environment(\.neu, palette)
+        }
         .sheet(isPresented: Binding(
             get: { appStore.focusedSessionId != nil },
             set: { if !$0 { appStore.focusedSessionId = nil } }

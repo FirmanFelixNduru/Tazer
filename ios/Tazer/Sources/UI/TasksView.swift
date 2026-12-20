@@ -236,6 +236,7 @@ public struct TasksView: View {
 
 private struct TaskCardRow: View {
     @Environment(\.neu) private var neu
+    @EnvironmentObject private var appStore: AppStore
     let task: TaskItem
     let subtasks: [SubtaskItem]
     let nextSession: WorkSessionItem?
@@ -332,6 +333,14 @@ private struct TaskCardRow: View {
                             NeuPrimaryButton("Fokus", systemImage: "timer", compact: true, action: onStartFocus)
                         }
                         Spacer()
+                        ShareLink(item: appStore.packageForSharing(task: task)) {
+                            Image(systemName: "square.and.arrow.up")
+                                .font(.system(size: 15, weight: .semibold))
+                                .foregroundColor(neu.ink)
+                                .frame(width: 38, height: 38)
+                                .background(Circle().fill(neu.surface))
+                        }
+                        .accessibilityLabel("Bagikan tugas")
                         NeuIconAction(systemImage: "pencil", label: "Edit tugas", action: onEdit)
                         NeuIconAction(systemImage: "checkmark", label: "Tandai selesai", tint: neu.accent, action: onDone)
                         NeuIconAction(systemImage: "trash", label: "Hapus tugas", tint: neu.error, action: onDelete)

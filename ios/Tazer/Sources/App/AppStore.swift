@@ -48,6 +48,9 @@ public final class AppStore: ObservableObject {
     @Published public var cloudStatusNote: String? = nil
     @Published public var availableUpdate: IOSReleaseUpdate? = nil
     @Published public var isCheckingUpdate: Bool = false
+    @Published public var briefingSettings: BriefingSettings = BriefingSettings()
+    @Published public var pendingPackageText: String? = nil
+    @Published public var showPackageForm: Bool = false
 
     public let store: LocalStore
     public let cloud: CloudClient
@@ -89,6 +92,7 @@ public final class AppStore: ObservableObject {
         self.nowMs = currentMs
         self.displayPrefs = prefs
         self.cloudTokens = uiTestMode ? nil : cloud.loadSavedTokens()
+        self.briefingSettings = uiTestMode ? BriefingSettings() : store.loadBriefingSettings()
 
         var loaded = uiTestMode
             ? Self.buildUITestWorkspace(nowMs: currentMs)
@@ -810,6 +814,53 @@ public final class AppStore: ObservableObject {
             dismissed: workspace.dismissedReminders,
             timeZone: timeZone
         )
+        scheduleBriefings()
+    }
+
+    // MARK: - Smart Daily Briefing (pagi/malam)
+
+    public func saveBriefingSettings(_ settings: BriefingSettings) {
+        briefingSettings = settings
+        store.saveBriefingSettings(settings)
+        if settings.morningEnabled || settings.eveningEnabled {
+            Task { _ = await NotificationManager.shared.requestAuthorization() }
+        }
+        scheduleBriefings()
+    }
+
+    private func briefingTasks() -> [BriefingTask] {
+        workspace.tasks.map {
+            BriefingTask(id: $0.id, title: $0.title, deadlineAt: $0.deadlineAt, createdAt: $0.createdAt,
+                         remainingMinutes: $0.remainingMinutes, difficultyScore: $0.difficultyScore, completedAt: $0.completedAt)
+        }
+    }
+
+    private func briefingSessions() -> [BriefingSession] {
+        workspace.sessions.compactMap { s in
+            switch s.state {
+            case .done: return BriefingSession(startAt: s.plannedStartAt, minutes: s.plannedMinutes, done: true, open: false)
+            case .cancelled: return nil
+            default: return BriefingSession(startAt: s.plannedStartAt, minutes: s.plannedMinutes, done: false, open: true)
+            }
+        }
+    }
+
+    public func scheduleBriefings() {
+        guard !ProcessInfo.processInfo.arguments.contains("-UITestMode") else { return }
+        var items: [(kind: BriefingKind, fireAtMs: Int64, message: BriefingMessage)] = []
+        let tasks = briefingTasks()
+        let sessions = briefingSessions()
+        for kind in BriefingKind.allCases where briefingSettings.enabled(kind) {
+            var at = DailyBriefing.nextTrigger(now: nowMs, timeZone: timeZone, minute: briefingSettings.minute(kind))
+            for _ in 0..<2 {
+                let message = kind == .morning
+                    ? DailyBriefing.morning(now: at, timeZone: timeZone, tasks: tasks, sessions: sessions)
+                    : DailyBriefing.evening(now: at, timeZone: timeZone, tasks: tasks, sessions: sessions)
+                items.append((kind: kind, fireAtMs: at, message: message))
+                at = DailyBriefing.nextTrigger(now: at, timeZone: timeZone, minute: briefingSettings.minute(kind))
+            }
+        }
+        NotificationManager.shared.scheduleBriefings(items, nowMs: nowMs)
     }
 
     private func handleNotificationAction(actionId: String, targetId: String) {
@@ -989,69 +1040,148 @@ public final class AppStore: ObservableObject {
         cloudStatusNote = "Beralih ke Mode Lokal (offline-first)."
     }
 
+    /// Menjalankan operasi berotorisasi; pada 401 mencoba refresh satu kali lalu mengulang.
+    private func authorized<T>(_ tokens: inout CloudSessionTokens, _ op: (String) async throws -> T) async throws -> T {
+        do {
+            return try await op(tokens.accessToken)
+        } catch CloudIntegrationError.invalidAuth {
+            let fresh = try await cloud.refreshSession(tokens)
+            tokens = fresh
+            cloudTokens = fresh
+            return try await op(fresh.accessToken)
+        }
+    }
+
+    /// Sinkronisasi dua arah: pull, kirim antrean dirty per 12 baris, lalu pull hasil terbaru (kontrak Cloud Sync).
     public func syncNow() async {
-        guard let tokens = cloudTokens else {
+        guard var tokens = cloudTokens else {
             cloudStatusNote = "Mode Lokal aktif — tidak perlu login."
+            return
+        }
+        guard !isSyncing else { return }
+        guard SyncEngine.canSync(workspace), workspace.profile.ownerUid == tokens.uid else {
+            cloudStatusNote = "Akun cloud belum siap disinkronkan. Masuk ulang."
             return
         }
         isSyncing = true
         defer { isSyncing = false }
         do {
+            let uid = tokens.uid
             let writer = store.deviceWriterId
-            let rows = buildSyncRows(writer: writer)
-            if !rows.isEmpty {
-                _ = try await cloud.syncPush(accessToken: tokens.accessToken, rows: rows)
+            var journal = store.loadSyncJournal(uid: uid)
+
+            let first = try await pullAndApply(tokens: &tokens, journal: &journal, writer: writer)
+            store.saveSyncJournal(journal, uid: uid)
+            if first.postponed {
+                afterSyncApply(first)
+                cloudStatusNote = "Sesi fokus aktif — pembaruan cloud ditunda sampai sesi ditutup."
+                return
             }
-            let pulled = try await cloud.syncPull(accessToken: tokens.accessToken, after: workspace.syncCursor)
-            if let maxChange = pulled.compactMap({ ($0["change_id"] as? NSNumber)?.int64Value }).max() {
-                workspace.syncCursor = maxChange
+
+            SyncEngine.reconcile(journal: &journal, workspace: workspace, writer: writer)
+            store.saveSyncJournal(journal, uid: uid)
+            let rows = SyncEngine.pending(journal: journal, workspace: workspace)
+            var sent = 0
+            var start = 0
+            while start < rows.count {
+                let chunk = Array(rows[start..<min(start + SyncEngine.pushChunk, rows.count)])
+                let accepted = try await authorized(&tokens) { token in
+                    try await cloud.syncPush(accessToken: token, rows: chunk)
+                }
+                guard (0...chunk.count).contains(accepted) else { throw CloudIntegrationError.serverError("Respons sinkronisasi tidak valid.") }
+                SyncEngine.acknowledge(journal: &journal, pushed: chunk)
+                store.saveSyncJournal(journal, uid: uid)
+                sent += chunk.count
+                start += SyncEngine.pushChunk
             }
-            persist()
-            cloudStatusNote = "Sinkronisasi berhasil (\(rows.count) dikirim, \(pulled.count) diperbarui)."
+
+            let last = try await pullAndApply(tokens: &tokens, journal: &journal, writer: writer)
+            store.saveSyncJournal(journal, uid: uid)
+            afterSyncApply(first)
+            afterSyncApply(last)
+            cloudStatusNote = "Sinkronisasi berhasil (\(sent) dikirim, \(first.applied + last.applied) diperbarui)."
         } catch {
             cloudStatusNote = error.localizedDescription
         }
     }
 
-    private func buildSyncRows(writer: String) -> [SyncRowDTO] {
-        let uid = workspace.profile.ownerUid
-        var rows: [SyncRowDTO] = []
-        rows.append(SyncRowDTO(
-            kind: "profile",
-            rowId: uid,
-            version: 1,
-            writer: writer,
-            payload: [
-                "zoneId": workspace.profile.zoneId,
-                "activeStartMinute": workspace.profile.activeStartMinute,
-                "activeEndMinute": workspace.profile.activeEndMinute,
-                "busyUntilAt": workspace.profile.busyUntilAt as Any? ?? NSNull(),
-            ]
-        ))
-        for t in workspace.tasks {
-            rows.append(SyncRowDTO(
-                kind: "tasks",
-                rowId: t.id,
-                version: 1,
-                writer: writer,
-                payload: [
-                    "title": t.title, "course": t.course, "description": t.description,
-                    "analysisSource": t.analysisSource.rawValue, "status": t.status.rawValue,
-                    "deadlineAt": t.deadlineAt, "difficultyScore": t.difficultyScore,
-                    "initialEstimatedMinutes": t.initialEstimatedMinutes, "remainingMinutes": t.remainingMinutes,
-                    "createdAt": t.createdAt,
-                    "completedAt": t.completedAt as Any? ?? NSNull(),
-                    "analyzerBaselineMinutes": t.analyzerBaselineMinutes as Any? ?? NSNull(),
-                ]
-            ))
+    private func pullAndApply(tokens: inout CloudSessionTokens, journal: inout SyncJournalState, writer: String) async throws -> SyncApplyResult {
+        var cursor = journal.cursor
+        var changes: [PulledSyncChange] = []
+        while true {
+            let after = cursor
+            let page = try await authorized(&tokens) { token in
+                try await cloud.syncPull(accessToken: token, after: after, limit: SyncEngine.pageSize)
+            }
+            for raw in page {
+                let change = try SyncEngine.parse(raw)
+                guard change.changeId > cursor else { throw SyncError.invalidRow("change_id") }
+                cursor = change.changeId
+                changes.append(change)
+            }
+            if page.count < SyncEngine.pageSize { break }
         }
-        return rows
+        guard cloudTokens?.uid == tokens.uid else { throw CloudIntegrationError.invalidAuth }
+        return try SyncEngine.apply(changes: changes, cursor: cursor, workspace: &workspace, journal: &journal, writer: writer)
+    }
+
+    private func afterSyncApply(_ result: SyncApplyResult) {
+        guard result.changed else { return }
+        if result.replan { replanAndPersist() } else { persist() }
+    }
+
+    // MARK: - AI Analisis & Scan Foto (PRO via Cloudflare Workers)
+
+    public var canUseServerAI: Bool {
+        cloudTokens != nil && subscription?.tier == .pro && (subscription?.remaining ?? 0) > 0
+    }
+
+    public func analyzeWithServer(title: String, course: String, description: String, deadlineAt: Int64) async throws -> AnalyzeTaskResponseDTO {
+        guard var tokens = cloudTokens else { throw CloudIntegrationError.invalidAuth }
+        let iso = TaskPackages.isoInstant(deadlineAt)
+        let input = AnalyzeTaskRequestDTO(
+            title: title.trimmingCharacters(in: .whitespacesAndNewlines),
+            course: course.trimmingCharacters(in: .whitespacesAndNewlines),
+            description: description.trimmingCharacters(in: .whitespacesAndNewlines),
+            deadlineAt: iso
+        )
+        let result = try await authorized(&tokens) { token in
+            try await cloud.analyzeTask(accessToken: token, input: input)
+        }
+        if let sub = try? await cloud.fetchSubscription(accessToken: tokens.accessToken) { subscription = sub }
+        return result
+    }
+
+    public func scanTaskImage(imageData: Data) async throws -> ImageExtraction {
+        guard var tokens = cloudTokens else { throw CloudIntegrationError.invalidAuth }
+        let jpeg = try ImageScan.compress(imageData: imageData)
+        let result = try await authorized(&tokens) { token in
+            try await cloud.extractTaskImage(accessToken: token, jpeg: jpeg, localDate: today.isoString, timeZone: timeZone.identifier)
+        }
+        if let sub = try? await cloud.fetchSubscription(accessToken: tokens.accessToken) { subscription = sub }
+        return result
+    }
+
+    // MARK: - Paket tugas kelompok
+
+    /// Dipanggil saat tautan `tazer://import-task?d=…` dibuka: membuka formulir tugas dengan paket terisi.
+    public func openPackageLink(_ url: URL) {
+        guard url.scheme?.hasPrefix("tazer") == true, url.host == "import-task" else { return }
+        pendingPackageText = url.absoluteString
+        selectedTab = .tasks
+        showSettings = false
+        showPackageForm = true
+    }
+
+    public func packageForSharing(task: TaskItem) -> String {
+        let subs = workspace.subtasks.filter { $0.taskId == task.id }
+        return TaskPackages.shareText(TaskPackages.from(task: task, subtasks: subs), timeZone: timeZone)
     }
 
     public func checkForUpdate() async {
         isCheckingUpdate = true
         defer { isCheckingUpdate = false }
-        let version = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "2.0.3"
+        let version = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "2.0.4"
         do {
             let found = try await ReleaseUpdateChecker.checkLatest(currentVersion: version)
             availableUpdate = found

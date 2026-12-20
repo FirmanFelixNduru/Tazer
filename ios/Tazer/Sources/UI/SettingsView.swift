@@ -152,7 +152,7 @@ public struct SettingsView: View {
                     index: 4,
                     icon: "externaldrive.fill",
                     title: "Data & Aplikasi",
-                    summary: "Backup JSON · .ics · Tazer iOS v2.0.3"
+                    summary: "Backup JSON · .ics · Tazer iOS v2.0.4"
                 ) {
                     dataAndAppContent
                 }
@@ -409,7 +409,84 @@ public struct SettingsView: View {
                     .accessibilityLabel("Putar contoh \(rem.sound.label)")
                 }
             }
+
+            Divider().padding(.vertical, 2)
+            briefingSection
         }
+    }
+
+    // MARK: Smart Daily Briefing (pagi & malam)
+
+    private var briefingSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Smart Daily Briefing")
+                .font(.subheadline.weight(.bold))
+                .foregroundColor(neu.ink)
+            Text("Ringkasan jadwal setiap pagi dan evaluasi setiap malam lewat notifikasi.")
+                .font(.caption2)
+                .foregroundColor(neu.muted)
+            briefingRow(
+                title: "Briefing pagi",
+                subtitle: "Sesi fokus hari ini, total jam kerja, dan prioritas #1.",
+                kind: .morning
+            )
+            briefingRow(
+                title: "Review malam",
+                subtitle: "Sesi selesai dan yang tersisa, untuk menyusun jadwal besok.",
+                kind: .evening
+            )
+        }
+    }
+
+    private func briefingRow(title: String, subtitle: String, kind: BriefingKind) -> some View {
+        let settings = appStore.briefingSettings
+        let enabled = settings.enabled(kind)
+        return VStack(alignment: .leading, spacing: 6) {
+            Toggle(isOn: Binding(
+                get: { enabled },
+                set: { on in
+                    var next = appStore.briefingSettings
+                    if kind == .morning { next.morningEnabled = on } else { next.eveningEnabled = on }
+                    appStore.saveBriefingSettings(next)
+                }
+            )) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(.subheadline.weight(.semibold)).foregroundColor(neu.ink)
+                    Text(subtitle).font(.caption2).foregroundColor(neu.muted)
+                }
+            }
+            .tint(neu.accent)
+            .accessibilityIdentifier("briefing-toggle-\(kind.rawValue)")
+            if enabled {
+                DatePicker(
+                    "Jam \(title.lowercased())",
+                    selection: Binding(
+                        get: { Self.date(forMinute: settings.minute(kind)) },
+                        set: { date in
+                            var next = appStore.briefingSettings
+                            let minute = Self.minute(of: date)
+                            if kind == .morning { next.morningMinute = minute } else { next.eveningMinute = minute }
+                            appStore.saveBriefingSettings(next)
+                        }
+                    ),
+                    displayedComponents: .hourAndMinute
+                )
+                .font(.caption.weight(.semibold))
+                .foregroundColor(neu.ink)
+            }
+        }
+    }
+
+    private static func date(forMinute minute: Int) -> Date {
+        var comps = Calendar.current.dateComponents([.year, .month, .day], from: Date())
+        comps.hour = minute / 60
+        comps.minute = minute % 60
+        return Calendar.current.date(from: comps) ?? Date()
+    }
+
+    private static func minute(of date: Date) -> Int {
+        let comps = Calendar.current.dateComponents([.hour, .minute], from: date)
+        return (comps.hour ?? 0) * 60 + (comps.minute ?? 0)
     }
 
     // MARK: - Group 3: Fokus & Jam Kerja
@@ -592,7 +669,7 @@ public struct SettingsView: View {
 
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Tazer iOS v2.0.3 (Sideload Rp 0)")
+                    Text("Tazer iOS v2.0.4 (Sideload Rp 0)")
                         .font(.subheadline.weight(.bold))
                         .foregroundColor(neu.ink)
                     Text("iOS 16+ · SideStore / AltStore / Sideloadly")

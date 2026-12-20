@@ -173,7 +173,7 @@ public enum ReleaseUpdateChecker {
     public static let releasesListAPI = "https://api.github.com/repos/FirmanFelixNduru/Tazer/releases?per_page=15"
     public static let releasesPageFallback = "https://github.com/FirmanFelixNduru/Tazer/releases"
 
-    /// Parses GitHub releases array, finding the newest non-draft, non-prerelease release containing an `.ipa` asset.
+    /// Parses GitHub releases array, finding the newest non-draft release containing an `.ipa` asset (iOS pre-release `ios-v*` diterima).
     public static func parseIOSUpdate(releasesData: Data, currentVersion: String) -> IOSReleaseUpdate? {
         guard let list = try? JSONSerialization.jsonObject(with: releasesData) as? [[String: Any]] else {
             return nil
@@ -182,8 +182,10 @@ public enum ReleaseUpdateChecker {
 
         var best: (ver: (Int, Int, Int), update: IOSReleaseUpdate)? = nil
         for release in list {
-            if (release["draft"] as? Bool) == true || (release["prerelease"] as? Bool) == true { continue }
+            if (release["draft"] as? Bool) == true { continue }
             guard let tag = release["tag_name"] as? String else { continue }
+            // Rilis iOS memang pre-release (agar `releases/latest` Android tetap utuh); pre-release lain diabaikan.
+            if (release["prerelease"] as? Bool) == true && !tag.hasPrefix("ios-v") { continue }
             let cleanVer = tag.hasPrefix("ios-v") ? String(tag.dropFirst(5))
                 : tag.hasPrefix("v") ? String(tag.dropFirst(1))
                 : tag
@@ -287,20 +289,46 @@ public final class CloudClient {
             "Content-Type": "application/json",
         ], body: body)
         guard (200...299).contains(http.statusCode),
-              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let access = json["access_token"] as? String,
-              let user = json["user"] as? [String: Any],
-              let uid = user["id"] as? String else {
+              let tokens = Self.parseAuthResponse(data, fallbackEmail: email) else {
             throw CloudIntegrationError.invalidAuth
         }
-        let tokens = CloudSessionTokens(
+        saveTokens(tokens)
+        return tokens
+    }
+
+    /// Mem-parse respons `/auth/v1/token` (password maupun refresh_token).
+    public static func parseAuthResponse(_ data: Data, fallbackEmail: String?) -> CloudSessionTokens? {
+        guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let access = json["access_token"] as? String, !access.isEmpty,
+              let user = json["user"] as? [String: Any],
+              let uid = user["id"] as? String, !uid.isEmpty else { return nil }
+        return CloudSessionTokens(
             accessToken: access,
             refreshToken: json["refresh_token"] as? String,
             uid: uid,
-            email: user["email"] as? String ?? email
+            email: (user["email"] as? String) ?? fallbackEmail
         )
-        saveTokens(tokens)
-        return tokens
+    }
+
+    /// Refresh satu kali saat 401 (sama seperti Android).
+    public func refreshSession(_ tokens: CloudSessionTokens) async throws -> CloudSessionTokens {
+        guard config.isConfigured else { throw CloudIntegrationError.notConfigured }
+        guard let refresh = tokens.refreshToken, !refresh.isEmpty,
+              let url = URL(string: "\(config.supabaseURL)/auth/v1/token?grant_type=refresh_token") else {
+            throw CloudIntegrationError.invalidAuth
+        }
+        let body = try JSONSerialization.data(withJSONObject: ["refresh_token": refresh])
+        let (data, http) = try await send(url: url, method: "POST", headers: [
+            "apikey": config.supabasePublishableKey,
+            "Content-Type": "application/json",
+        ], body: body)
+        guard (200...299).contains(http.statusCode),
+              let fresh = Self.parseAuthResponse(data, fallbackEmail: tokens.email),
+              fresh.uid == tokens.uid else {
+            throw CloudIntegrationError.invalidAuth
+        }
+        saveTokens(fresh)
+        return fresh
     }
 
     public func signUp(email: String, password: String) async throws {
@@ -348,6 +376,20 @@ public final class CloudClient {
         return try JSONDecoder().decode(AnalyzeTaskResponseDTO.self, from: data)
     }
 
+    public func extractTaskImage(accessToken: String, jpeg: Data, localDate: String, timeZone: String) async throws -> ImageExtraction {
+        guard config.isConfigured else { throw CloudIntegrationError.notConfigured }
+        guard let url = URL(string: "\(config.backendURL)/extract-task-image") else {
+            throw CloudIntegrationError.notConfigured
+        }
+        let body = try ImageScan.requestBody(jpeg: jpeg, localDate: localDate, timeZone: timeZone)
+        let (data, http) = try await send(url: url, method: "POST", headers: [
+            "Authorization": "Bearer \(accessToken)",
+            "Content-Type": "application/json",
+        ], body: body, timeout: 30)
+        try validateBackendStatus(http.statusCode, data: data)
+        return try ImageScan.parseExtraction(data)
+    }
+
     public func syncPush(accessToken: String, rows: [SyncRowDTO]) async throws -> Int {
         guard config.isConfigured else { throw CloudIntegrationError.notConfigured }
         guard let url = URL(string: "\(config.supabaseURL)/rest/v1/rpc/tazer_sync_push") else {
@@ -389,10 +431,10 @@ public final class CloudClient {
         return (try? JSONSerialization.jsonObject(with: data) as? [[String: Any]]) ?? []
     }
 
-    private func send(url: URL, method: String, headers: [String: String], body: Data?) async throws -> (Data, HTTPURLResponse) {
+    private func send(url: URL, method: String, headers: [String: String], body: Data?, timeout: TimeInterval = 12) async throws -> (Data, HTTPURLResponse) {
         var req = URLRequest(url: url)
         req.httpMethod = method
-        req.timeoutInterval = 12
+        req.timeoutInterval = timeout
         req.setValue("application/json", forHTTPHeaderField: "Accept")
         req.setValue("no-store", forHTTPHeaderField: "Cache-Control")
         for (k, v) in headers { req.setValue(v, forHTTPHeaderField: k) }

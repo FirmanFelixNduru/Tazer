@@ -1,4 +1,6 @@
+import PhotosUI
 import SwiftUI
+import UIKit
 
 // MARK: - Task Form Sheet (Add / Edit + OfflineAnalyzer + Checklist Subtasks)
 
@@ -20,6 +22,11 @@ public struct TaskFormSheet: View {
     @State private var baselineMinutes: Int? = nil
     @State private var subtaskTitles: [String] = []
     @State private var newSubtask = ""
+    @State private var analysisSource: AnalysisSource = .offline
+    @State private var isAIBusy = false
+    @State private var aiNote: String? = nil
+    @State private var pickedPhoto: PhotosPickerItem? = nil
+    @State private var showPackageImport = false
 
     public init(editingTask: TaskItem?) {
         self.editingTask = editingTask
@@ -102,6 +109,42 @@ public struct TaskFormSheet: View {
                         }
                     }
 
+                    VStack(alignment: .leading, spacing: 8) {
+                        if appStore.canUseServerAI {
+                            NeuOutlineButton(isAIBusy ? "Menganalisis..." : "Analisis AI (Server · PRO)", systemImage: "wand.and.stars", fullWidth: true) {
+                                Task { await runServerAnalysis() }
+                            }
+                            PhotosPicker(selection: $pickedPhoto, matching: .images) {
+                                Label("Scan Foto / Screenshot Tugas", systemImage: "camera.viewfinder")
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundColor(neu.accent)
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 12)
+                                    .background(RoundedRectangle(cornerRadius: 12).stroke(neu.accent, lineWidth: 1.5))
+                            }
+                            .accessibilityIdentifier("scan-photo-button")
+                        } else {
+                            Text("Scan foto dan analisis AI server memerlukan akun PRO. Analisis offline dan impor paket tugas tetap gratis.")
+                                .font(.caption2)
+                                .foregroundColor(neu.muted)
+                        }
+                        NeuOutlineButton("Impor Paket Tugas", systemImage: "square.and.arrow.down", fullWidth: true) {
+                            showPackageImport = true
+                        }
+                        if let aiNote {
+                            Text(aiNote)
+                                .font(.caption)
+                                .foregroundColor(neu.accent)
+                        }
+                    }
+                    .onChange(of: pickedPhoto) { item in
+                        guard let item else { return }
+                        Task { await runScan(item) }
+                    }
+                    .sheet(isPresented: $showPackageImport) {
+                        PackageImportSheet { text in importPackage(text) }
+                    }
+
                     HStack(spacing: 12) {
                         VStack(alignment: .leading, spacing: 4) {
                             fieldLabel("Kesulitan (\(difficulty)/5)")
@@ -154,7 +197,7 @@ public struct TaskFormSheet: View {
                             deadlineAt: Int64(deadlineDate.timeIntervalSince1970 * 1000),
                             difficultyScore: difficulty,
                             estimatedMinutes: estimatedMinutes,
-                            analysisSource: .offline,
+                            analysisSource: analysisSource,
                             baselineMinutes: baselineMinutes,
                             subtaskTitles: subtaskTitles
                         )
@@ -180,7 +223,95 @@ public struct TaskFormSheet: View {
                     .map(\.title)
             } else {
                 course = appStore.categorySuggestions.first ?? "Kuliah"
+                if let pending = appStore.pendingPackageText {
+                    appStore.pendingPackageText = nil
+                    aiNote = importPackage(pending)
+                }
             }
+        }
+    }
+
+    private func applyEstimate(_ minutes: Int) {
+        baselineMinutes = minutes
+        let factor = appStore.paceCalibrationFactor(for: course)
+        estimatedMinutes = PaceCalibration.adjustedMinutes(baselineMinutes: minutes, factor: factor)
+    }
+
+    private func runServerAnalysis() async {
+        guard !isAIBusy else { return }
+        let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, !course.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            aiNote = "Isi judul dan kategori terlebih dahulu."
+            return
+        }
+        isAIBusy = true
+        defer { isAIBusy = false }
+        do {
+            let result = try await appStore.analyzeWithServer(
+                title: trimmed,
+                course: course,
+                description: descriptionText,
+                deadlineAt: Int64(deadlineDate.timeIntervalSince1970 * 1000)
+            )
+            difficulty = result.difficultyScore
+            applyEstimate(result.estimatedMinutes)
+            if subtaskTitles.isEmpty, let steps = result.subtasks {
+                subtaskTitles = Array(steps.prefix(40))
+            }
+            analysisSource = .ai
+            aiNote = "Estimasi AI diterapkan. Tinjau lalu simpan."
+        } catch {
+            aiNote = error.localizedDescription
+        }
+    }
+
+    private func runScan(_ item: PhotosPickerItem) async {
+        guard !isAIBusy else { return }
+        isAIBusy = true
+        defer {
+            isAIBusy = false
+            pickedPhoto = nil
+        }
+        do {
+            guard let data = try await item.loadTransferable(type: Data.self) else {
+                aiNote = "Gambar tidak dapat dibaca."
+                return
+            }
+            let result = try await appStore.scanTaskImage(imageData: data)
+            title = result.title
+            if !result.course.isEmpty { course = result.course }
+            descriptionText = result.description
+            if let local = result.deadlineLocal, let ms = ImageScan.epochMs(fromLocal: local, timeZone: appStore.timeZone) {
+                deadlineDate = Date(timeIntervalSince1970: Double(ms) / 1000.0)
+            }
+            difficulty = result.difficultyScore
+            applyEstimate(result.estimatedMinutes)
+            subtaskTitles = result.subtasks
+            analysisSource = .ai
+            aiNote = result.warnings.isEmpty
+                ? "Hasil scan mengisi formulir. Tinjau lalu simpan."
+                : result.warnings.joined(separator: " ")
+        } catch {
+            aiNote = error.localizedDescription
+        }
+    }
+
+    /// Mengisi formulir dari paket tugas; mengembalikan pesan galat atau nil bila berhasil.
+    private func importPackage(_ text: String) -> String? {
+        do {
+            let pack = try TaskPackages.decode(text)
+            title = pack.title
+            course = pack.course
+            descriptionText = pack.description
+            deadlineDate = Date(timeIntervalSince1970: Double(pack.deadlineAt) / 1000.0)
+            difficulty = pack.difficultyScore
+            estimatedMinutes = pack.estimatedMinutes
+            baselineMinutes = pack.estimatedMinutes
+            subtaskTitles = pack.subtasks
+            aiNote = "Paket tugas dimuat. Tinjau lalu simpan."
+            return nil
+        } catch {
+            return error.localizedDescription
         }
     }
 
@@ -643,6 +774,54 @@ public struct BufferEditorSheet: View {
                     }
                 }
 
+                Spacer()
+            }
+            .padding(20)
+        }
+    }
+}
+
+
+// MARK: - Impor Paket Tugas (tempel pesan teman kelompok)
+
+private struct PackageImportSheet: View {
+    @Environment(\.neu) private var neu
+    @Environment(\.dismiss) private var dismiss
+    let onPreview: (String) -> String?
+
+    @State private var text = ""
+    @State private var error: String? = nil
+
+    var body: some View {
+        ZStack {
+            neu.canvas.ignoresSafeArea()
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Impor paket tugas")
+                    .font(.title3.weight(.bold))
+                    .foregroundColor(neu.ink)
+                Text("Tempel pesan dari teman kelompok. Tazer mencari kode TAZER-TASK-V1 atau tautan tazer://import-task.")
+                    .font(.caption)
+                    .foregroundColor(neu.muted)
+                TextEditor(text: $text)
+                    .frame(minHeight: 120)
+                    .padding(8)
+                    .background(RoundedRectangle(cornerRadius: 12).fill(neu.recessed))
+                    .accessibilityLabel("Teks atau kode paket")
+                if let error {
+                    Text(error).font(.caption).foregroundColor(neu.error)
+                }
+                HStack(spacing: 10) {
+                    NeuOutlineButton("Tempel dari clipboard", fullWidth: true) {
+                        if let pasted = UIPasteboard.general.string {
+                            text = String(pasted.prefix(48_000))
+                            error = nil
+                        }
+                    }
+                    NeuPrimaryButton("Pratinjau", fullWidth: true, disabled: text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) {
+                        error = onPreview(text)
+                        if error == nil { dismiss() }
+                    }
+                }
                 Spacer()
             }
             .padding(20)

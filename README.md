@@ -10,14 +10,15 @@ Tazer membantu mahasiswa mencatat tugas, menyusun jadwal belajar, dan melacak se
 
 Rilis GitHub menampilkan SHA-256 APK. Tazer mendukung Android 8.0 (API 26) ke atas.
 
-## Instalasi iOS (sideload, gratis)
+## Instalasi iOS (sideload, gratis) · update 1 ketukan
 
-Tazer iOS (SwiftUI, iOS 16+) dibagikan sebagai `.ipa` tanpa tanda tangan lewat [rilis iOS](https://github.com/FirmanFelixNduru/Tazer/releases/tag/ios-v2.0.3). Tidak perlu Apple Developer Program berbayar.
+Tazer iOS (SwiftUI, iOS 16+) dibagikan sebagai `.ipa` tanpa tanda tangan lewat [rilis iOS](https://github.com/FirmanFelixNduru/Tazer/releases/tag/ios-v2.0.4). Tidak perlu Apple Developer Program berbayar. Pasang dan perbarui lewat **SideStore** atau **AltStore** dengan 3 langkah:
 
-1. Unduh `Tazer-iOS-v2.0.3.ipa` dan cocokkan SHA-256 dengan `SHA256SUMS.txt`.
-2. **SideStore**: buka SideStore → tab Sources/My Apps → `+` → pilih file `.ipa`. **AltStore**: dari AltServer di komputer, atau di AltStore tekan `+` dan pilih `.ipa`. **Sideloadly**: sambungkan iPhone, seret `.ipa` ke Sideloadly, masukkan Apple ID gratis, lalu Start.
-3. Di iPhone buka **Pengaturan → Umum → VPN & Manajemen Perangkat**, percayai profil Apple ID Anda. Aktifkan Mode Pengembang bila diminta.
-4. Apple ID gratis membatasi masa berlaku 7 hari dan maksimal 3 aplikasi sideload; SideStore/AltStore menyegarkan otomatis. Detail: [arsitektur iOS](docs/IOS_ARCHITECTURE.md).
+1. **Tambahkan sumber Tazer (sekali saja).** Di iPhone buka [halaman sumber Tazer](https://firmanfelixnduru.github.io/Tazer/) lalu ketuk **Tambah ke SideStore** atau **Tambah ke AltStore**. Cara manual: tab **Sources → `+`**, tempel `https://firmanfelixnduru.github.io/Tazer/altstore-source.json` (cadangan: `https://raw.githubusercontent.com/FirmanFelixNduru/Tazer/main/docs/altstore-source.json`).
+2. **Pasang.** Pilih Tazer di tab Sources lalu ketuk **Get**. Di **Pengaturan → Umum → VPN & Manajemen Perangkat** percayai profil Apple ID Anda, dan aktifkan Mode Pengembang bila diminta.
+3. **Update 1 ketukan.** Setiap rilis iOS baru muncul sebagai **Update** di SideStore/AltStore; ketuk sekali. Apple ID gratis membatasi masa berlaku 7 hari dan maksimal 3 aplikasi sideload, dan SideStore/AltStore menyegarkan otomatis.
+
+Tanpa SideStore/AltStore: unduh `Tazer-iOS-v2.0.4.ipa`, cocokkan SHA-256 dengan `SHA256SUMS.txt`, lalu pasang lewat Sideloadly atau `+` di aplikasi. Berkas sumber (`docs/altstore-source.json`) dibuat otomatis oleh CI saat tag `ios-v*` terbit. Detail: [arsitektur iOS](docs/IOS_ARCHITECTURE.md).
 
 ## Pengembangan lokal
 

@@ -114,6 +114,29 @@ public final class NotificationManager: NSObject, UNUserNotificationCenterDelega
         }
     }
 
+    public static let briefingPrefix = "tazer.brief."
+
+    /// Menjadwalkan briefing pagi/malam (satu kali per kemunculan; dibangun ulang saat aplikasi dibuka atau replan).
+    public func scheduleBriefings(_ items: [(kind: BriefingKind, fireAtMs: Int64, message: BriefingMessage)], nowMs: Int64) {
+        let center = UNUserNotificationCenter.current()
+        center.getPendingNotificationRequests { requests in
+            let old = requests.map(\.identifier).filter { $0.hasPrefix(Self.briefingPrefix) }
+            if !old.isEmpty { center.removePendingNotificationRequests(withIdentifiers: old) }
+            for item in items where item.fireAtMs > nowMs {
+                let content = UNMutableNotificationContent()
+                content.title = item.message.title
+                content.body = item.message.body
+                content.sound = .default
+                content.categoryIdentifier = Self.categoryInfo
+                content.userInfo = ["briefing": item.kind.rawValue]
+                let delta = max(1.0, Double(item.fireAtMs - nowMs) / 1000.0)
+                let trigger = UNTimeIntervalNotificationTrigger(timeInterval: delta, repeats: false)
+                let id = "\(Self.briefingPrefix)\(item.kind.rawValue).\(item.fireAtMs)"
+                center.add(UNNotificationRequest(identifier: id, content: content, trigger: trigger), withCompletionHandler: nil)
+            }
+        }
+    }
+
     public func scheduleFocusCutoff(taskTitle: String, secondsRemaining: TimeInterval) {
         let center = UNUserNotificationCenter.current()
         center.removePendingNotificationRequests(withIdentifiers: [Self.focusCutoffRequestId])
