@@ -43,6 +43,9 @@ def main() -> None:
         raise SystemExit("Usage: stitch_screenshots.py <input_dir> <output_png>")
     in_dir = Path(sys.argv[1])
     out_path = Path(sys.argv[2])
+    import re
+    match = re.search(r"v(\d+\.\d+\.\d+)", out_path.name)
+    version = match.group(1) if match else "?"
 
     found: list[tuple[str, Path]] = []
     for key, label in EXPECTED:
@@ -76,7 +79,7 @@ def main() -> None:
     sub_font = load_font(20)
     label_font = load_font(18)
 
-    draw.text((pad, 18), "Tazer iOS v2.0.3 · Verifikasi Visual Simulator (Light & Dark)", fill=(230, 234, 242), font=title_font)
+    draw.text((pad, 18), f"Tazer iOS v{version} · Verifikasi Visual Simulator (Light & Dark)", fill=(230, 234, 242), font=title_font)
     draw.text((pad, 60), "Native SwiftUI (iOS 16+) · Neumorphic Design System · Auto-Planner 4 Lapisan · Naikkan Jadwal 2-Langkah", fill=(154, 163, 181), font=sub_font)
 
     for idx, (label, path) in enumerate(found):
