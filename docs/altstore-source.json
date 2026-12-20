@@ -1,0 +1,44 @@
+{
+  "name": "Tazer",
+  "subtitle": "Sumber resmi pembaruan Tazer untuk iOS",
+  "description": "Tambahkan sumber ini ke SideStore atau AltStore agar Tazer iOS diperbarui dengan satu ketukan.",
+  "iconURL": "https://raw.githubusercontent.com/FirmanFelixNduru/Tazer/main/ios/Tazer/Resources/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png",
+  "website": "https://github.com/FirmanFelixNduru/Tazer",
+  "tintColor": "#2F5BEA",
+  "sourceURL": "https://firmanfelixnduru.github.io/Tazer/altstore-source.json",
+  "apps": [
+    {
+      "name": "Tazer",
+      "bundleIdentifier": "com.tazer.taskorganizer",
+      "developerName": "Firman Felix Nduru",
+      "subtitle": "Task Organizer · jadwal otomatis & timer fokus",
+      "localizedDescription": "Tazer mengatur tugas, jadwal, dan timer fokus secara offline-first: Auto-Planner 4 lapisan, Waktu Luang + Naikkan jadwal, kalender Bulan/Agenda, pengingat lokal, backup JSON dan .ics, serta Cloud Sync opsional. Gratis tanpa Apple Developer Program (sideload Apple ID gratis).",
+      "iconURL": "https://raw.githubusercontent.com/FirmanFelixNduru/Tazer/main/ios/Tazer/Resources/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png",
+      "tintColor": "#2F5BEA",
+      "category": "productivity",
+      "screenshots": [],
+      "versions": [
+        {
+          "version": "2.0.4",
+          "buildVersion": "21",
+          "date": "2026-12-20",
+          "localizedDescription": "Tazer iOS v2.0.4: sinkronisasi cloud dua arah (jurnal versi/writer), Smart Daily Briefing, scan foto tugas (PRO), impor/bagikan paket tugas, dan pembaruan 1-ketukan lewat SideStore/AltStore.",
+          "downloadURL": "https://github.com/FirmanFelixNduru/Tazer/releases/download/ios-v2.0.4/Tazer-iOS-v2.0.4.ipa",
+          "size": 1989649,
+          "sha256": "7e451e0dfc71eb21389741665956f89375200c927b4d5449071516498fac0a32",
+          "minOSVersion": "16.0"
+        }
+      ],
+      "appPermissions": {
+        "entitlements": [],
+        "privacy": {}
+      },
+      "version": "2.0.4",
+      "versionDate": "2026-12-20",
+      "versionDescription": "Tazer iOS v2.0.4: sinkronisasi cloud dua arah (jurnal versi/writer), Smart Daily Briefing, scan foto tugas (PRO), impor/bagikan paket tugas, dan pembaruan 1-ketukan lewat SideStore/AltStore.",
+      "downloadURL": "https://github.com/FirmanFelixNduru/Tazer/releases/download/ios-v2.0.4/Tazer-iOS-v2.0.4.ipa",
+      "size": 1989649
+    }
+  ],
+  "news": []
+}
