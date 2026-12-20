@@ -792,6 +792,10 @@ private struct PackageImportSheet: View {
     @State private var text = ""
     @State private var error: String? = nil
 
+    init(onPreview: @escaping (String) -> String?) {
+        self.onPreview = onPreview
+    }
+
     var body: some View {
         ZStack {
             neu.canvas.ignoresSafeArea()
