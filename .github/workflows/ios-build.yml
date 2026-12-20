@@ -31,7 +31,8 @@ jobs:
             brew install xcodegen
           fi
           xcodegen --version
-          python3 -m pip install --quiet pillow
+          python3 -m venv /tmp/tazer-venv
+          /tmp/tazer-venv/bin/pip install --quiet pillow
 
       - name: Generate Xcode project via XcodeGen
         run: |
@@ -97,10 +98,10 @@ jobs:
 
       - name: Extract Simulator Screenshots & Stitch Verification Composite
         run: |
-          python3 ios/scripts/extract_xcresult_screenshots.py \
+          /tmp/tazer-venv/bin/python ios/scripts/extract_xcresult_screenshots.py \
             ios/build/UITests.xcresult \
             ios/build/screenshots
-          python3 ios/scripts/stitch_screenshots.py \
+          /tmp/tazer-venv/bin/python ios/scripts/stitch_screenshots.py \
             ios/build/screenshots \
             ios/build/Tazer-iOS-v2.0.3-verification-composite.png
 
