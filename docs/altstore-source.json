@@ -19,6 +19,16 @@
       "screenshots": [],
       "versions": [
         {
+          "version": "2.1.1",
+          "buildVersion": "23",
+          "date": "2026-12-20",
+          "localizedDescription": "Tazer iOS v2.1.1: Lagi Sibuk + Kembalikan, langganan Google Calendar iCal gratis, Preset Hari, Refleksi Mingguan dengan saran kalibrasi, plus Cloud Sync Supabase aktif.",
+          "downloadURL": "https://github.com/FirmanFelixNduru/Tazer/releases/download/ios-v2.1.1/Tazer-iOS-v2.1.1.ipa",
+          "size": 2134365,
+          "sha256": "ee1ed336903908788243d268cecea1c13e709c6582a62b613ffca95e32efbb4b",
+          "minOSVersion": "16.0"
+        },
+        {
           "version": "2.1.0",
           "buildVersion": "22",
           "date": "2026-12-20",
@@ -43,11 +53,11 @@
         "entitlements": [],
         "privacy": {}
       },
-      "version": "2.1.0",
+      "version": "2.1.1",
       "versionDate": "2026-12-20",
-      "versionDescription": "Tazer iOS v2.1.0: Lagi Sibuk + Kembalikan, langganan Google Calendar iCal gratis, Preset Hari, Refleksi Mingguan dengan saran kalibrasi, plus Cloud Sync Supabase aktif.",
-      "downloadURL": "https://github.com/FirmanFelixNduru/Tazer/releases/download/ios-v2.1.0/Tazer-iOS-v2.1.0.ipa",
-      "size": 2120188
+      "versionDescription": "Tazer iOS v2.1.1: Lagi Sibuk + Kembalikan, langganan Google Calendar iCal gratis, Preset Hari, Refleksi Mingguan dengan saran kalibrasi, plus Cloud Sync Supabase aktif.",
+      "downloadURL": "https://github.com/FirmanFelixNduru/Tazer/releases/download/ios-v2.1.1/Tazer-iOS-v2.1.1.ipa",
+      "size": 2134365
     }
   ],
   "news": []
