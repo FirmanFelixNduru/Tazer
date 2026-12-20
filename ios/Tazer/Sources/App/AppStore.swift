@@ -122,7 +122,7 @@ public final class AppStore: ObservableObject {
     public var categorySuggestions: [String] {
         let base = (workspace.userKind ?? .student).defaultCategories
         let existing = workspace.tasks.map(\.course) + workspace.routines.map(\.category)
-        return TaskSearch.courses(base + workspace.customCategories + existing)
+        return TaskSearch.courses(from: base + workspace.customCategories + existing)
     }
 
     // MARK: - Ticker (Minute precision for v2.0.3 Waktu Luang + 1s for Focus Timer)

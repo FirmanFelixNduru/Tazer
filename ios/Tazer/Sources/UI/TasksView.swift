@@ -213,7 +213,7 @@ public struct TasksView: View {
         .sheet(isPresented: $showFilterSheet) {
             TaskFilterSheet(
                 query: $query,
-                availableCourses: TaskSearch.courses(appStore.workspace.tasks.map(\.course))
+                availableCourses: TaskSearch.courses(from: appStore.workspace.tasks.map(\.course))
             )
             .environment(\.neu, neu)
             .presentationDetents([.medium, .large])
