@@ -98,3 +98,10 @@ Pengaturan → Tema menampilkan segmen Light | Dark | System dan enam swatch aks
 ## Remember Me
 
 Kotak **Remember Me** (default aktif) disimpan di SharedPreferences `tazer_login` dengan kunci `remember_session`. Saat aktif, perilakunya sama seperti v1.8.0: sesi Supabase terenkripsi di `SessionVault`. Saat nonaktif, `AndroidIntegration.persist` menghapus sesi tersimpan, sehingga sesi hanya hidup selama proses berjalan dan cold start berikutnya kembali ke login. Mematikan kotak saat masuk langsung menghapus salinan di disk. Token tidak pernah keluar dari perangkat.
+
+## Hari Ini dan Statistik (v2.1.1)
+
+1. **Atur Hari.** Header Hari Ini memakai split pill neumorphic `fill` `[↻ Atur Ulang | ⌄]` (hari lain: pil tunggal `Atur Hari ⌄`). Subtitle adalah caption `Mode · N blok · jeda X mnt`; Mode berwarna aksen bila bukan default dan seluruh caption bisa diketuk (target ≥ 48 dp). Titik amber 8 dp pada `⌄` menandai mode non-default atau geseran yang bisa dikembalikan (`stateDescription` "Mode atau geseran aktif"). Sheet bawah `Atur Hari` berisi empat kartu `+15 · +30 · +60 · Sisa hari` (hanya hari ini) dan daftar Mode dengan segmen "Hari ini saja / Semua hari".
+2. **Status rail.** Kartu recessed 48 dp di bawah date strip, hanya saat ada geseran: `Jadwal digeser · … [Kembalikan]`. Tidak ada chip lagi di atas timeline; FAB `+` tunggal tidak berubah.
+3. **Statistik terpadu.** Urutan: navigasi minggu, Refleksi Mingguan (kartu hero dengan bar progres), Fokus harian, Jam Produktif Terbaik, Akurasi & Kalibrasi Estimasi (Terapkan hanya `weeksAgo == 0`), Fokus per kategori. Refleksi Mingguan tidak lagi muncul di Hari Ini maupun Pengaturan.
+

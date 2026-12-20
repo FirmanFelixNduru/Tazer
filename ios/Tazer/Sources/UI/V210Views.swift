@@ -35,7 +35,7 @@ public struct DayStatusRail: View {
 }
 
 /// True when the Atur Hari chevron shows its indicator dot: a non-default mode for `day` or an undoable shift.
-public func dayControlActive(_ appStore: AppStore, day: CivilDate, today: CivilDate) -> Bool {
+@MainActor public func dayControlActive(_ appStore: AppStore, day: CivilDate, today: CivilDate) -> Bool {
     if appStore.workspace.dayMode(for: day.epochDay) != DayMode.default { return true }
     if let undo = appStore.busyUndo, day == today, undo.epochDay == today.epochDay { return true }
     return false

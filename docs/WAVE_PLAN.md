@@ -124,6 +124,12 @@ Tempel awalan itu sebelum instruksi peran. Lead memakai model yang ditetapkan pa
 2. Bukti: tes backend, JVM Android (termasuk `BusyShiftTest`, `DayModeTest`, `WeeklyReviewTest`, `CalendarFeedUrlTest`), XCTest `V210Tests`, XCUITest Light dan Dark, lint, secret scan git/APK/IPA, upgrade in-place `v2.0.3 → v2.1.0` di HP uji lewat `adb install -r`.
 3. Android dirilis sebagai `v2.1.0` (`releases/latest`); iOS sebagai pre-release `ios-v2.1.0` agar `releases/latest` Android tetap utuh. `altstore-source.json` terbarui otomatis ke `2.1.0`.
 
+## Gate rilis 2.1.1 (Android `versionCode = 22` dan iOS `ios-v2.1.1`)
+
+1. Polish UX dengan paritas Android dan iOS, tanpa perubahan Room, backend, atau `tazer-db`: (a) **Atur Hari**, satu pintu untuk Mode dan Lagi Sibuk lewat split pill `[Atur Ulang | ⌄]`, caption Mode di subtitle, sheet `Atur Hari` (`+15/+30/+60/Sisa hari` dan daftar Mode), status rail `Kembalikan` hanya saat ada geseran, dan titik indikator di `⌄`; strip chip v2.1.0 dihapus dan FAB `+` tidak berubah. Tombol Lagi Sibuk di layar Focus Timer Android membuka sheet yang sama. (b) **Refleksi Mingguan pindah ke Statistik** sebagai kartu pertama, mengikuti minggu terpilih (`weeksAgo`), dengan Jam Produktif Terbaik dan Akurasi & Kalibrasi Estimasi di halaman yang sama; Terapkan kalibrasi hanya untuk minggu berjalan. Chip Hari Ini, tombol Pengaturan, dan `WeeklyReviewSheet` dihapus ([UI](UI_NEUMORPHIC_SPEC.md)).
+2. Bukti: tes backend, JVM Android (`V210Test` dengan tes jendela minggu historis), XCTest `V210Tests`, XCUITest Light dan Dark, lint debug/release 0 error, secret scan git/APK/IPA, instrumented `ReleaseUiTest` di HP `f27c063e` (paket `.debug` dan `.debug.test` dihapus setelahnya), dan upgrade in-place `v2.1.0 → v2.1.1` lewat `adb install -r`.
+3. Android dirilis sebagai `v2.1.1` (`releases/latest`); iOS sebagai pre-release `ios-v2.1.1`. `altstore-source.json` terbarui otomatis ke `2.1.1`.
+
 ## Template handoff
 
 1. **Wave [N] — Langkah [X] dari [Y] (~[Z] menit).** [Aksi atau hasil inti, model dan effort aktual.]

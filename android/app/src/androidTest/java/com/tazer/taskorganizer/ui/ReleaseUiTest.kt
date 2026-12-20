@@ -992,6 +992,10 @@ class ReleaseUiTest {
                 waitFor("Calendar group missing") { findText("Google Calendar (gratis)") != null || gentleScroll() }
                 shot("$pass-6-calendar-integration")
                 finish()
+                // Keep the dark pass on the default mode so its Hari Ini header is the baseline too.
+                val resetToday = LocalDate.now(java.time.ZoneId.systemDefault()).toEpochDay()
+                for (day in resetToday - 1..resetToday + 2) preferences.saveDay(UID, day, com.tazer.taskorganizer.domain.DayAdjustments())
+                preferences.saveDefaultMode(UID, com.tazer.taskorganizer.domain.DayMode.DEFAULT)
             }
         } finally {
             val zone = java.time.ZoneId.systemDefault()
