@@ -82,12 +82,15 @@ extension AppStore {
 
     // MARK: - Refleksi Mingguan
 
-    public var weeklyReview: WeeklyReview {
+    public var weeklyReview: WeeklyReview { weeklyReview(weekEnd: today) }
+
+    /// v2.1.1: Statistik passes the end of the selected week, so the review follows the week navigation.
+    public func weeklyReview(weekEnd: CivilDate) -> WeeklyReview {
         WeeklyReviews.build(
             tasks: workspace.tasks,
             sessions: workspace.sessions,
             routineDoneByDay: workspace.routineDoneLog ?? [:],
-            weekEnd: today,
+            weekEnd: weekEnd,
             timeZone: timeZone
         )
     }

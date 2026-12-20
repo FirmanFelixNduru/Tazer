@@ -30,7 +30,6 @@ public struct SettingsView: View {
     // All 5 groups start collapsed on launch (matches UI_NEUMORPHIC_SPEC v2.0.1)
     @State private var openGroup: Int? = nil
     @State private var showSettingsModeSheet = false
-    @State private var showSettingsReviewSheet = false
 
     // Notification states
     @State private var notifStatus: UNAuthorizationStatus = .notDetermined
@@ -173,7 +172,7 @@ public struct SettingsView: View {
                 accordionCard(
                     index: 6,
                     icon: "slider.horizontal.3",
-                    title: "Preset Hari & Refleksi",
+                    title: "Preset Hari",
                     summary: "Default: \((appStore.workspace.defaultDayMode ?? DayMode.default).label)"
                 ) {
                     VStack(alignment: .leading, spacing: 10) {
@@ -181,7 +180,6 @@ public struct SettingsView: View {
                             .font(.caption)
                             .foregroundColor(neu.muted)
                         NeuOutlineButton("Pilih preset hari", fullWidth: true) { showSettingsModeSheet = true }
-                        NeuOutlineButton("Refleksi Mingguan", fullWidth: true) { showSettingsReviewSheet = true }
                     }
                 }
             }
@@ -191,12 +189,6 @@ public struct SettingsView: View {
         }
         .sheet(isPresented: $showSettingsModeSheet) {
             DayModeSheet(day: appStore.today)
-                .environmentObject(appStore)
-                .environment(\.neu, neu)
-                .presentationDetents([.medium, .large])
-        }
-        .sheet(isPresented: $showSettingsReviewSheet) {
-            WeeklyReviewSheet()
                 .environmentObject(appStore)
                 .environment(\.neu, neu)
                 .presentationDetents([.medium, .large])

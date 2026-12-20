@@ -158,6 +158,36 @@ class WeeklyReviewTest {
         assertTrue(r.progressPercent in 0..100)
     }
 
+    /** v2.1.1: Statistik passes the selected week's end (weeksAgo), so the review window moves with it. */
+    @Test
+    fun reviewFollowsTheSelectedWeekEnd() {
+        val lastWeekEnd = end.minusDays(7)
+        val lastWeek = (1..3).map { task("l$it", "Basis Data", lastWeekEnd) }
+        val thisWeek = (1..3).map { task("n$it", "Aljabar", end) }
+        val sessions = lastWeek.map { ReviewSession(it.id, at(lastWeekEnd, 9), 90 * 60_000L) } +
+            thisWeek.map { ReviewSession(it.id, at(end, 20), 30 * 60_000L) }
+        val routines = mapOf(lastWeekEnd.toEpochDay() to 3, end.toEpochDay() to 1)
+        val current = WeeklyReviews.build(lastWeek + thisWeek, sessions, routines, end, zone)
+        val previous = WeeklyReviews.build(lastWeek + thisWeek, sessions, routines, lastWeekEnd, zone)
+        assertEquals(3, current.completedTasks); assertEquals(1, current.completedRoutines)
+        assertEquals(DayPart.NIGHT, current.bestPart); assertEquals(90 * 60_000L, current.focusMs)
+        assertEquals(3, previous.completedTasks); assertEquals(3, previous.completedRoutines)
+        assertEquals(DayPart.MORNING, previous.bestPart); assertEquals(270 * 60_000L, previous.focusMs)
+        assertEquals(listOf("Basis Data"), previous.deviationByCategory.map { it.category })
+        assertEquals(listOf("Aljabar"), current.deviationByCategory.map { it.category })
+    }
+
+    /** A past week still yields a suggestion (shown read-only in Statistik); applying is gated by weeksAgo == 0 in the UI. */
+    @Test
+    fun pastWeekKeepsItsSuggestionAndAFutureWeekIsEmpty() {
+        val pastEnd = end.minusDays(14)
+        val tasks = (1..3).map { task("p$it", "Basis Data", pastEnd) }
+        val sessions = tasks.map { ReviewSession(it.id, at(pastEnd, 10), 72 * 60_000L) }
+        assertEquals(20, WeeklyReviews.build(tasks, sessions, emptyMap(), pastEnd, zone).overall?.deviationPercent)
+        val empty = WeeklyReviews.build(tasks, sessions, emptyMap(), pastEnd.minusDays(7), zone)
+        assertNull(empty.overall); assertNull(empty.bestPart); assertEquals(0, empty.completedTasks)
+    }
+
     @Test
     fun factorIsClampedToTheSafeRange() {
         val s = CalibrationSuggestion("", 5, 5.0)

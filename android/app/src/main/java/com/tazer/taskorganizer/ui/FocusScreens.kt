@@ -205,9 +205,12 @@ internal fun FocusScreen(
             HorizontalDivider(Modifier.padding(vertical = 4.dp))
         }
         OutlinedButton(onClick = defer, enabled = !state.busy) { Text("Ada urusan mendadak") }
-        OutlinedButton(onClick = { busySheet = true }, enabled = !state.busy) { Text("Lagi Sibuk / Jadwal Molor") }
+        OutlinedButton(onClick = { busySheet = true }, enabled = !state.busy) { Text("Atur Hari · Lagi Sibuk") }
     }
-    if (busySheet) BusySheet(state, model) { busySheet = false }
+    if (busySheet) {
+        val sheetDay = localDate(state.now, java.time.ZoneId.systemDefault())
+        AturHariSheet(state, sheetDay, sheetDay, model) { busySheet = false }
+    }
     if (decision == "decision" && session.state == WorkSessionState.OVERTIME) {
         AlertDialog(
             onDismissRequest = { decision = null },

@@ -1,6 +1,29 @@
 package com.tazer.taskorganizer.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -48,36 +71,93 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.util.Date
 
-/** v2.1.0 strip on Hari Ini: day-mode chip, Lagi Sibuk, Refleksi Mingguan and the Kembalikan banner. */
-@OptIn(ExperimentalLayoutApi::class)
+/** v2.1.1 status rail on Hari Ini: appears only while a Lagi Sibuk shift can be undone; replaces the v2.1.0 chip strip. */
 @Composable
-internal fun DayToolsStrip(
-    state: TazerState, day: LocalDate, today: LocalDate, model: TazerViewModel, openMode: () -> Unit, openBusy: () -> Unit,
-    openReview: () -> Unit,
-) {
-    val mode = state.planner.modeFor(day.toEpochDay())
-    Column(Modifier.fillMaxWidth().padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
-            itemVerticalAlignment = Alignment.CenterVertically) {
-            FilterChip(selected = true, onClick = openMode, label = { Text("Mode: ${mode.label}") },
-                modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = "Preset hari: ${mode.label}. Ketuk untuk mengganti" })
-            if (day == today) FilterChip(selected = false, onClick = openBusy, enabled = !state.busy, label = { Text("Lagi Sibuk") },
-                modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = "Lagi Sibuk, geser jadwal molor" })
-            FilterChip(selected = false, onClick = openReview, label = { Text("Refleksi Mingguan") },
-                modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = "Buka Refleksi Mingguan" })
-        }
-        val undo = state.busyUndo
-        if (undo != null && day == today && undo.epochDay == today.toEpochDay()) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    if (undo.moved > 0) "Jadwal digeser · ${undo.moved} rutinitas pindah ke besok" else "Jadwal fleksibel digeser",
-                    Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                TextButton(onClick = model::undoBusy, enabled = !state.busy, modifier = Modifier.heightIn(min = 48.dp)
-                    .semantics { contentDescription = "Kembalikan jadwal sebelum Lagi Sibuk" }) { Text("Kembalikan", color = neu().accent) }
+internal fun DayStatusRail(state: TazerState, day: LocalDate, today: LocalDate, model: TazerViewModel) {
+    val undo = state.busyUndo
+    if (undo == null || day != today || undo.epochDay != today.toEpochDay()) return
+    val neu = neu()
+    Row(
+        Modifier.fillMaxWidth().padding(top = 8.dp).neumorphicInset(neu, 14.dp).padding(start = 14.dp, end = 4.dp)
+            .heightIn(min = 48.dp).semantics(mergeDescendants = false) { },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            if (undo.moved > 0) "Jadwal digeser · ${undo.moved} rutinitas pindah ke besok" else "Jadwal fleksibel digeser",
+            Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        TextButton(onClick = model::undoBusy, enabled = !state.busy, modifier = Modifier.heightIn(min = 48.dp)
+            .semantics { contentDescription = "Kembalikan jadwal sebelum Lagi Sibuk" }) { Text("Kembalikan", color = neu.accent) }
+    }
+}
+
+/** True when the Atur Hari chevron shows its indicator dot: a non-default mode for [day] or an undoable shift. */
+internal fun dayControlActive(state: TazerState, day: LocalDate, today: LocalDate): Boolean {
+    val undo = state.busyUndo
+    return state.planner.modeFor(day.toEpochDay()) != DayMode.DEFAULT ||
+        (undo != null && day == today && undo.epochDay == today.toEpochDay())
+}
+
+/**
+ * v2.1.1 single entry for the day controls: `[↻ Atur Ulang | ⌄]` on today, a lone `Atur Hari ⌄` on other dates.
+ * The chevron opens [AturHariSheet]; the dot marks a non-default mode or an undoable Lagi Sibuk shift.
+ */
+@Composable
+internal fun DayControlPill(showReschedule: Boolean, active: Boolean, busy: Boolean, onReschedule: () -> Unit, onOpen: () -> Unit) {
+    val neu = neu()
+    val shape = RoundedCornerShape(28.dp)
+    Row(
+        Modifier.neumorphicRaised(neu, 28.dp, 3.dp, neu.fill).background(neu.fill, shape).clip(shape),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        CompositionLocalProvider(LocalContentColor provides neu.onFill) {
+            if (showReschedule) {
+                Row(
+                    Modifier.heightIn(min = 48.dp).clickable(enabled = !busy, role = Role.Button, onClick = onReschedule)
+                        .padding(start = 14.dp, end = 12.dp)
+                        .semantics { contentDescription = "Atur Ulang jadwal hari ini" },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    TazerIcon(TazerGlyph.Refresh)
+                    Spacer(Modifier.width(6.dp))
+                    Text("Atur Ulang", style = MaterialTheme.typography.labelLarge)
+                }
+                Box(Modifier.width(1.dp).height(24.dp).background(neu.onFill.copy(alpha = .4f)))
+            }
+            Row(
+                Modifier.heightIn(min = 48.dp).widthIn(min = 48.dp).clickable(role = Role.Button, onClick = onOpen)
+                    .padding(horizontal = if (showReschedule) 8.dp else 14.dp)
+                    .semantics {
+                        contentDescription = "Atur Hari"
+                        if (active) stateDescription = "Mode atau geseran aktif"
+                    },
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
+            ) {
+                if (!showReschedule) { Text("Atur Hari", style = MaterialTheme.typography.labelLarge); Spacer(Modifier.width(4.dp)) }
+                TazerIcon(TazerGlyph.Down)
+                if (active) Box(Modifier.padding(start = 2.dp).size(8.dp).background(Color(0xFFFFC857), CircleShape)
+                    .border(1.dp, neu.fill, CircleShape))
             }
         }
     }
+}
+
+/** Subtitle under the day title: the mode in accent when it is not the default, tapping opens Atur Hari. */
+@Composable
+internal fun DayCaption(mode: DayMode, blocks: Int, buffer: Int, onOpen: () -> Unit) {
+    val neu = neu()
+    val custom = mode != DayMode.DEFAULT
+    Text(
+        buildAnnotatedString {
+            withStyle(SpanStyle(color = if (custom) neu.accent else Color.Unspecified, fontWeight = FontWeight.SemiBold)) { append(mode.label) }
+            append(" · $blocks blok · jeda $buffer mnt")
+        },
+        Modifier.heightIn(min = 48.dp).wrapContentHeight(Alignment.CenterVertically)
+            .clickable(role = Role.Button, onClick = onOpen)
+            .semantics { contentDescription = "Atur Hari. Mode ${mode.label}, $blocks blok, jeda $buffer menit" },
+        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2,
+        overflow = TextOverflow.Ellipsis,
+    )
 }
 
 @Composable
@@ -91,95 +171,65 @@ private fun OptionCard(title: String, detail: String, selected: Boolean, onClick
     }
 }
 
-/** Lagi Sibuk / Jadwal Molor: the four one-tap shifts. */
+/** Mode list with its Hari ini saja / Semua hari scope; shared by Atur Hari and the Settings preset sheet. */
+@Composable
+private fun DayModeChoices(state: TazerState, day: LocalDate, model: TazerViewModel, close: () -> Unit) {
+    var scope by rememberSaveable { mutableStateOf(0) }
+    val current = if (scope == 0) state.planner.day(day.toEpochDay()).mode ?: state.planner.defaultMode else state.planner.defaultMode
+    NeuSegmented(listOf("Hari ini saja", "Semua hari"), scope, { scope = it })
+    DayMode.entries.forEach { mode ->
+        OptionCard(mode.label, mode.hint, mode == current) {
+            model.setDayMode(if (scope == 0) day.toEpochDay() else null, mode)
+            close()
+        }
+    }
+    Text("Data tidak dihapus. Preset hanya mengubah jam aktif, jeda, dan filter rutinitas yang dipakai Auto-Planner.",
+        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+/** v2.1.1 Atur Hari: Lagi Sibuk (four one-tap shifts, today only) above the day Mode list, in one sheet on every screen. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun BusySheet(state: TazerState, model: TazerViewModel, close: () -> Unit) {
+internal fun AturHariSheet(state: TazerState, day: LocalDate, today: LocalDate, model: TazerViewModel, close: () -> Unit) {
     ModalBottomSheet(onDismissRequest = close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = neu().canvas) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 24.dp)
             .navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Lagi Sibuk / Jadwal Molor", style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
-            Text("Rutinitas dan tugas fleksibel bergeser. Jadwal Tetap dan Acara tidak pernah bergeser. Kamu bisa menekan Kembalikan.",
-                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            BusyMode.entries.forEach { mode ->
-                OptionCard(mode.label, "", false) { if (!state.busy) model.busyShift(mode, close) }
+            Text("Atur Hari", style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
+            if (day == today) {
+                Text("Lagi Sibuk · geser jadwal molor", style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.semantics { heading() })
+                Text("Rutinitas dan tugas fleksibel bergeser. Jadwal Tetap dan Acara tidak pernah bergeser. Kamu bisa menekan Kembalikan.",
+                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    BusyMode.entries.forEach { mode ->
+                        val short = if (mode.minutes == null) "Sisa hari" else "+${mode.minutes}"
+                        NeuCard(Modifier.weight(1f).heightIn(min = 56.dp).semantics { contentDescription = "Lagi Sibuk, ${mode.label}" },
+                            radius = 16.dp, onClick = { if (!state.busy) model.busyShift(mode, close) }) {
+                            Box(Modifier.fillMaxWidth().heightIn(min = 56.dp), contentAlignment = Alignment.Center) {
+                                Text(short, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                                    textAlign = TextAlign.Center)
+                            }
+                        }
+                    }
+                }
             }
+            Text("Mode hari", style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
+            DayModeChoices(state, day, model, close)
         }
     }
 }
 
-/** Preset Hari: choose the mode for this date or as the default. */
+/** Preset Hari from Pengaturan: choose the mode for this date or as the default. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun DayModeSheet(state: TazerState, day: LocalDate, model: TazerViewModel, close: () -> Unit) {
-    var scope by rememberSaveable { mutableStateOf(0) }
-    val current = if (scope == 0) state.planner.day(day.toEpochDay()).mode ?: state.planner.defaultMode else state.planner.defaultMode
     ModalBottomSheet(onDismissRequest = close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = neu().canvas) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 24.dp)
             .navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Preset Hari", style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
-            NeuSegmented(listOf("Hari ini saja", "Semua hari"), scope, { scope = it })
-            DayMode.entries.forEach { mode ->
-                OptionCard(mode.label, mode.hint, mode == current) {
-                    model.setDayMode(if (scope == 0) day.toEpochDay() else null, mode)
-                    close()
-                }
-            }
-            Text("Data tidak dihapus. Preset hanya mengubah jam aktif, jeda, dan filter rutinitas yang dipakai Auto-Planner.",
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
-}
-
-/** Refleksi Mingguan: the last seven days with the best part of the day and the calibration suggestion. */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-internal fun WeeklyReviewSheet(workspace: Workspace, state: TazerState, zone: ZoneId, model: TazerViewModel, close: () -> Unit) {
-    val today = localDate(state.now, zone)
-    val review = remember(workspace.tasks, workspace.sessions, state.planner, today) {
-        WeeklyReviews.build(
-            workspace.tasks.map {
-                StatisticsTask(it.id, it.course, if (it.status == TaskStatus.DONE) it.completedAt else null, it.deadlineAt,
-                    it.initialEstimatedMinutes, it.analyzerBaselineMinutes)
-            },
-            workspace.sessions.filter { it.state == WorkSessionState.DONE && it.startedAt != null && (it.actualWorkMs ?: 0L) > 0 }
-                .map { ReviewSession(it.taskId, requireNotNull(it.startedAt), requireNotNull(it.actualWorkMs)) },
-            state.planner.routineDoneLog, today, zone,
-        )
-    }
-    ModalBottomSheet(onDismissRequest = close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = neu().canvas) {
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 24.dp)
-            .navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Refleksi Mingguan", style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
-            Text("7 hari terakhir", color = MaterialTheme.colorScheme.onSurfaceVariant)
-            val focusMinutes = review.focusMs / 60_000
-            val targetMinutes = review.targetMs / 60_000
-            OptionCard("Jam fokus: ${focusMinutes / 60} j ${focusMinutes % 60} m dari target ${targetMinutes / 60} j",
-                "${review.progressPercent}% tercapai", false) {}
-            OptionCard("${review.completedTasks} tugas · ${review.completedRoutines} rutinitas selesai", "", false) {}
-            OptionCard("Jam Produktif Terbaik: ${review.bestPart?.label ?: "belum cukup data"}",
-                if (review.bestPart == null) "Selesaikan sesi fokus agar pola muncul." else "Berdasarkan lama sesi fokus nyata.", false) {}
-            val suggestion = review.overall
-            if (suggestion == null) {
-                Text("Saran Kalibrasi Estimasi muncul setelah 3 tugas selesai pada minggu ini.",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-            } else {
-                val sign = if (suggestion.deviationPercent >= 0) "+" else ""
-                OptionCard("Estimasi meleset rata-rata $sign${suggestion.deviationPercent}%", "Dari ${suggestion.samples} tugas selesai.", false) {}
-                review.deviationByCategory.forEach {
-                    val s = if (it.deviationPercent >= 0) "+" else ""
-                    Text("${it.category}: $s${it.deviationPercent}% (${it.samples} tugas)", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                val applied = state.planner.calibrationFactor != 1.0
-                PrimaryButton(onClick = { model.applyCalibration(WeeklyReviews.plannerFactor(suggestion)) }, enabled = !state.busy,
-                    modifier = Modifier.fillMaxWidth()) { Text("Terapkan faktor ${(WeeklyReviews.plannerFactor(suggestion) * 100).toInt()}% ke Auto-Planner") }
-                if (applied) OutlinedButton(onClick = { model.applyCalibration(null) }, modifier = Modifier.fillMaxWidth()) {
-                    Text("Matikan kalibrasi (sekarang ${(state.planner.calibrationFactor * 100).toInt()}%)")
-                }
-            }
+            DayModeChoices(state, day, model, close)
         }
     }
 }

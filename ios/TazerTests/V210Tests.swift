@@ -192,6 +192,37 @@ final class V210Tests: XCTestCase {
         XCTAssertEqual(WeeklyReviews.plannerFactor(CalibrationSuggestion(category: "", samples: 5, factor: 5.0)), 1.8, accuracy: 0)
     }
 
+    /// v2.1.1: Statistik passes the selected week's end (weeksAgo), so the review window moves with it.
+    func testReviewFollowsTheSelectedWeekEnd() {
+        let lastEnd = monday.addingDays(-7)
+        let lastWeek = (1...3).map { task("l\($0)", "Basis Data", done: lastEnd) }
+        let thisWeek = (1...3).map { task("n\($0)", "Aljabar", done: monday) }
+        let sessions = lastWeek.map { session($0.id, lastEnd, 9, minutes: 90) } + thisWeek.map { session($0.id, monday, 20, minutes: 30) }
+        let log: [Int64: Int] = [lastEnd.epochDay: 3, monday.epochDay: 1]
+        let tasks = lastWeek + thisWeek
+        let current = WeeklyReviews.build(tasks: tasks, sessions: sessions, routineDoneByDay: log, weekEnd: monday, timeZone: jakarta)
+        let previous = WeeklyReviews.build(tasks: tasks, sessions: sessions, routineDoneByDay: log, weekEnd: lastEnd, timeZone: jakarta)
+        XCTAssertEqual(current.completedTasks, 3)
+        XCTAssertEqual(current.completedRoutines, 1)
+        XCTAssertEqual(current.bestPart, .night)
+        XCTAssertEqual(previous.completedTasks, 3)
+        XCTAssertEqual(previous.completedRoutines, 3)
+        XCTAssertEqual(previous.bestPart, .morning)
+        XCTAssertEqual(previous.deviationByCategory.map(\.category), ["Basis Data"])
+        XCTAssertEqual(current.deviationByCategory.map(\.category), ["Aljabar"])
+    }
+
+    func testPastWeekKeepsItsSuggestionAndAnEarlierWeekIsEmpty() {
+        let pastEnd = monday.addingDays(-14)
+        let tasks = (1...3).map { task("p\($0)", "Basis Data", done: pastEnd) }
+        let sessions = tasks.map { session($0.id, pastEnd, 10, minutes: 72) }
+        XCTAssertEqual(WeeklyReviews.build(tasks: tasks, sessions: sessions, routineDoneByDay: [:], weekEnd: pastEnd, timeZone: jakarta).overall?.deviationPercent, 20)
+        let empty = WeeklyReviews.build(tasks: tasks, sessions: sessions, routineDoneByDay: [:], weekEnd: pastEnd.addingDays(-7), timeZone: jakarta)
+        XCTAssertNil(empty.overall)
+        XCTAssertNil(empty.bestPart)
+        XCTAssertEqual(empty.completedTasks, 0)
+    }
+
     // MARK: Google Calendar ICS feed
 
     func testFeedURLAcceptsHttpsConvertsWebcalAndRejectsUnsafe() {

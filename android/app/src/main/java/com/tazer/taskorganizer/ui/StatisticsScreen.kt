@@ -1,7 +1,16 @@
 package com.tazer.taskorganizer.ui
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.ui.draw.clip
+import com.tazer.taskorganizer.domain.ReviewSession
+import com.tazer.taskorganizer.domain.WeeklyReview
+import com.tazer.taskorganizer.domain.WeeklyReviews
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -50,7 +59,7 @@ private val fullDate = DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy", statisti
 private val rangeDate = DateTimeFormatter.ofPattern("d MMM yyyy", statisticsLocale)
 
 @Composable
-internal fun StatisticsScreen(workspace: Workspace, state: TazerState, zone: ZoneId) {
+internal fun StatisticsScreen(workspace: Workspace, state: TazerState, zone: ZoneId, model: TazerViewModel) {
     val ownerUid = workspace.profile.ownerUid
     val today = localDate(state.now, zone)
     var weeksAgo by rememberSaveable(ownerUid) { mutableIntStateOf(0) }
@@ -80,6 +89,15 @@ internal fun StatisticsScreen(workspace: Workspace, state: TazerState, zone: Zon
         }
     }
     val stats = remember(tasks, sessions, today, end, zone) { weeklyStatistics(tasks, sessions, today, end, zone) }
+    // v2.1.1: Refleksi Mingguan lives here and follows the selected week (seven days ending at [end]).
+    val review = remember(tasks, workspace.sessions, ownerUid, state.planner.routineDoneLog, end, zone) {
+        WeeklyReviews.build(
+            tasks,
+            workspace.sessions.filter { it.ownerUid == ownerUid && it.state == WorkSessionState.DONE && it.startedAt != null && (it.actualWorkMs ?: 0L) > 0 }
+                .map { ReviewSession(it.taskId, requireNotNull(it.startedAt), requireNotNull(it.actualWorkMs)) },
+            state.planner.routineDoneLog, end, zone,
+        )
+    }
     val integerFormat = remember { NumberFormat.getIntegerInstance(statisticsLocale) }
     val paceFormat = remember {
         NumberFormat.getNumberInstance(statisticsLocale).apply {
@@ -107,8 +125,9 @@ internal fun StatisticsScreen(workspace: Workspace, state: TazerState, zone: Zon
                 NeuIconAction(TazerGlyph.Next, "Minggu berikutnya", weeksAgo > 0) { weeksAgo-- }
             }
         }
+        item(key = "weekly-reflection") { WeeklyReflectionCard(review, Modifier.padding(top = 16.dp, bottom = 10.dp)) }
         item {
-            NeuCard(Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 10.dp)) {
+            NeuCard(Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 StatisticsHeading("Fokus harian")
                 Row(
@@ -135,6 +154,15 @@ internal fun StatisticsScreen(workspace: Workspace, state: TazerState, zone: Zon
             }
             }
         }
+        item(key = "best-part") {
+            NeuCard(Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
+                Column(Modifier.padding(16.dp).semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("Jam Produktif Terbaik: ${review.bestPart?.label ?: "belum cukup data"}", style = MaterialTheme.typography.titleSmall)
+                    Text(if (review.bestPart == null) "Selesaikan sesi fokus agar pola muncul." else "Berdasarkan lama sesi fokus nyata.",
+                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
         item {
             val accuracy = stats.accuracy
             NeuCard(Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
@@ -159,6 +187,7 @@ internal fun StatisticsScreen(workspace: Workspace, state: TazerState, zone: Zon
                     value = "${integerFormat.format(stats.onTimeStreakDays)} hari",
                     detail = "Hari berurutan dengan setidaknya satu tugas selesai tepat waktu.",
                 )
+                CalibrationBlock(review, state, model, weeksAgo == 0)
             }
             }
         }
@@ -184,6 +213,62 @@ internal fun StatisticsScreen(workspace: Workspace, state: TazerState, zone: Zon
                 Text(duration(course.workMs, integerFormat), style = MaterialTheme.typography.bodyMedium,
                     textAlign = TextAlign.End, modifier = Modifier.weight(0.65f))
             }
+        }
+    }
+}
+
+/** Refleksi Mingguan hero card: focus hours against the target, finished work, and the seven-day window. */
+@Composable
+private fun WeeklyReflectionCard(review: WeeklyReview, modifier: Modifier = Modifier) {
+    val neu = neu()
+    val focusMinutes = review.focusMs / 60_000
+    val targetMinutes = review.targetMs / 60_000
+    NeuCard(modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            StatisticsHeading("Refleksi Mingguan")
+            Text("7 hari pada minggu yang dipilih", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Jam fokus: ${focusMinutes / 60} j ${focusMinutes % 60} m dari target ${targetMinutes / 60} j",
+                style = MaterialTheme.typography.titleMedium)
+            Box(Modifier.fillMaxWidth().height(8.dp).neumorphicInset(neu, 4.dp, 1.dp).clip(RoundedCornerShape(4.dp))
+                .clearAndSetSemantics { }) {
+                Box(Modifier.fillMaxWidth(review.progressPercent / 100f).height(8.dp).background(neu.accent))
+            }
+            Text("${review.progressPercent}% tercapai", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("${review.completedTasks} tugas · ${review.completedRoutines} rutinitas selesai", style = MaterialTheme.typography.bodyMedium)
+        }
+    }
+}
+
+/** Saran Kalibrasi Estimasi inside the accuracy card; applying is allowed only for the current week. */
+@Composable
+private fun CalibrationBlock(review: WeeklyReview, state: TazerState, model: TazerViewModel, currentWeek: Boolean) {
+    val suggestion = review.overall
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (suggestion == null) {
+            Text("Saran Kalibrasi Estimasi muncul setelah 3 tugas selesai pada minggu ini.",
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        } else {
+            val sign = if (suggestion.deviationPercent >= 0) "+" else ""
+            Text("Estimasi meleset rata-rata $sign${suggestion.deviationPercent}%", style = MaterialTheme.typography.titleSmall)
+            Text("Dari ${suggestion.samples} tugas selesai.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            review.deviationByCategory.forEach {
+                val s = if (it.deviationPercent >= 0) "+" else ""
+                Text("${it.category}: $s${it.deviationPercent}% (${it.samples} tugas)", style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            if (currentWeek) {
+                PrimaryButton(onClick = { model.applyCalibration(WeeklyReviews.plannerFactor(suggestion)) }, enabled = !state.busy,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                    Text("Terapkan faktor ${(WeeklyReviews.plannerFactor(suggestion) * 100).toInt()}% ke Auto-Planner")
+                }
+            } else {
+                Text("Kalibrasi hanya bisa diterapkan dari minggu berjalan.", style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        if (state.planner.calibrationFactor != 1.0) OutlinedButton(onClick = { model.applyCalibration(null) },
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+            Text("Matikan kalibrasi (sekarang ${(state.planner.calibrationFactor * 100).toInt()}%)")
         }
     }
 }

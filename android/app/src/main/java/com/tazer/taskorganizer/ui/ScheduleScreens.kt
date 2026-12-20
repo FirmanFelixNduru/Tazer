@@ -218,12 +218,10 @@ internal fun SettingsScreen(
     var categories by rememberSaveable { mutableStateOf(false) }
     var calendarGroup by rememberSaveable { mutableStateOf(false) }
     var settingsMode by rememberSaveable { mutableStateOf(false) }
-    var settingsReview by rememberSaveable { mutableStateOf(false) }
     val kind = state.planner.kind ?: UserKind.STUDENT
     val focus = model.focus.focusSettings()
     val briefing = remember(permissionRefresh, notifications, state.now / 60_000) { BriefingPreferences(context).read() }
     if (settingsMode) DayModeSheet(state, java.time.LocalDate.now(), model) { settingsMode = false }
-    if (settingsReview) WeeklyReviewSheet(workspace, state, java.time.ZoneId.systemDefault(), model) { settingsReview = false }
     LazyColumn(contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 24.dp)) {
         item(key = "appearance") {
             SettingsGroup(TazerGlyph.Palette, "Tampilan & Personalisasi",
@@ -261,7 +259,6 @@ internal fun SettingsScreen(
                 ProfileForm(profile, state.busy, model)
                 SettingRowTitle("Preset Hari", "Default: ${state.planner.defaultMode.label}. Bisa diganti per hari dari Hari Ini.")
                 OutlinedButton(onClick = { settingsMode = true }) { Text("Pilih preset hari") }
-                OutlinedButton(onClick = { settingsReview = true }) { Text("Refleksi Mingguan") }
             }
         }
         item(key = "calendar-integration") {

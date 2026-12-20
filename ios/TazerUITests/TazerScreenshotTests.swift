@@ -30,27 +30,31 @@ final class TazerScreenshotTests: XCTestCase {
             return app
         }
 
+        // v2.1.1: Mode and Lagi Sibuk live behind the single Atur Hari entry; Refleksi Mingguan is inside Statistik.
         var app = launch()
-        let busyChip = element(app, "chip-lagi-sibuk")
-        XCTAssertTrue(busyChip.waitForExistence(timeout: 8), "Expected Lagi Sibuk chip on Hari Ini")
-        busyChip.tap()
-        XCTAssertTrue(element(app, "busy-restOfDay").waitForExistence(timeout: 5), "Expected Lagi Sibuk sheet")
+        let atur = element(app, "btn-atur-hari")
+        XCTAssertTrue(atur.waitForExistence(timeout: 8), "Expected Atur Hari control on Hari Ini")
+        XCTAssertFalse(element(app, "chip-lagi-sibuk").exists, "v2.1.0 chip strip must be gone")
+        XCTAssertFalse(element(app, "chip-refleksi").exists, "Refleksi chip must be gone from Hari Ini")
+        atur.tap()
+        XCTAssertTrue(element(app, "busy-restOfDay").waitForExistence(timeout: 5), "Expected Lagi Sibuk inside Atur Hari")
+        XCTAssertTrue(element(app, "daymode-WEEKEND").exists, "Expected Mode list inside Atur Hari")
         saveScreenshot(named: "\(prefix)_busy")
         app.terminate()
 
         app = launch()
-        let modeChip = element(app, "chip-day-mode")
-        XCTAssertTrue(modeChip.waitForExistence(timeout: 8))
-        modeChip.tap()
-        XCTAssertTrue(element(app, "daymode-WEEKEND").waitForExistence(timeout: 5), "Expected Preset Hari sheet")
+        let modeCaption = element(app, "chip-day-mode")
+        XCTAssertTrue(modeCaption.waitForExistence(timeout: 8))
+        modeCaption.tap()
+        XCTAssertTrue(element(app, "daymode-WEEKEND").waitForExistence(timeout: 5), "Expected Atur Hari from the mode caption")
         saveScreenshot(named: "\(prefix)_daymode")
         app.terminate()
 
         app = launch()
-        let reviewChip = element(app, "chip-refleksi")
-        XCTAssertTrue(reviewChip.waitForExistence(timeout: 8))
-        reviewChip.tap()
-        XCTAssertTrue(element(app, "btn-terapkan-kalibrasi").waitForExistence(timeout: 5), "Expected calibration suggestion in Refleksi Mingguan")
+        let statsTab = element(app, "tab-3")
+        XCTAssertTrue(statsTab.waitForExistence(timeout: 8))
+        statsTab.tap()
+        XCTAssertTrue(element(app, "statistik-refleksi").waitForExistence(timeout: 5), "Expected Refleksi Mingguan card inside Statistik")
         saveScreenshot(named: "\(prefix)_review")
         app.terminate()
 

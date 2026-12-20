@@ -166,9 +166,7 @@ internal fun TodayScreen(
         }.sortedWith(compareBy<DayRow> { it.start }.thenBy { it.layer.ordinal }.thenBy { it.id })
     }
     var reschedule by rememberSaveable { mutableStateOf(false) }
-    var busySheet by rememberSaveable { mutableStateOf(false) }
-    var modeSheet by rememberSaveable { mutableStateOf(false) }
-    var reviewSheet by rememberSaveable { mutableStateOf(false) }
+    var dayControls by rememberSaveable { mutableStateOf(false) }
     var bufferSheet by rememberSaveable { mutableStateOf(false) }
     var shiftRow by rememberSaveable { mutableStateOf<String?>(null) }
     var raiseAt by rememberSaveable { mutableStateOf<String?>(null) }
@@ -201,19 +199,12 @@ internal fun TodayScreen(
                 Column(Modifier.weight(1f)) {
                     Text(TodayTitleFormat.format(day).replaceFirstChar(Char::uppercase), style = MaterialTheme.typography.titleMedium,
                         maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() })
-                    Text("${rows.size} blok · jeda $buffer menit", style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    DayCaption(state.planner.modeFor(day.toEpochDay()), rows.size, buffer) { dayControls = true }
                 }
-                if (day == today) PrimaryButton(onClick = { reschedule = true }, enabled = !state.busy,
-                    contentPadding = PaddingValues(start = 14.dp, end = 18.dp, top = 8.dp, bottom = 8.dp),
-                    modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = "Atur Ulang jadwal hari ini" }) {
-                    TazerIcon(TazerGlyph.Refresh)
-                    Spacer(Modifier.width(6.dp))
-                    Text("Atur Ulang")
-                }
+                DayControlPill(day == today, dayControlActive(state, day, today), state.busy, { reschedule = true }) { dayControls = true }
             }
             DateSpinner(day, today, selectDay, Modifier.padding(top = 10.dp))
-            DayToolsStrip(state, day, today, model, { modeSheet = true }, { busySheet = true }, { reviewSheet = true })
+            DayStatusRail(state, day, today, model)
             if (state.planner.kind == null) ProfilePrompt(model::saveKind)
             FocusRhythm(focusPreset, Modifier.padding(top = 2.dp))
             if (adjustments.light || adjustments.urgent != null) {
@@ -288,9 +279,7 @@ internal fun TodayScreen(
         }
     }
     if (reschedule) RescheduleSheet(state, zone, model) { reschedule = false }
-    if (busySheet) BusySheet(state, model) { busySheet = false }
-    if (modeSheet) DayModeSheet(state, day, model) { modeSheet = false }
-    if (reviewSheet) WeeklyReviewSheet(workspace, state, zone, model) { reviewSheet = false }
+    if (dayControls) AturHariSheet(state, day, today, model) { dayControls = false }
     if (bufferSheet) BufferSheet(buffer, state.busy, model) { bufferSheet = false }
     rows.indexOfFirst { it.id == raiseAt }.takeIf { it > 0 }?.let { index ->
         val found = raiseSlot(index)

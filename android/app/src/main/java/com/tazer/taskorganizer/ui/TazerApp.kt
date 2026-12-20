@@ -367,7 +367,7 @@ private fun WorkspaceScreen(
                     3 -> SettingsScreen(workspace, state, model, theme, setTheme, accent, setAccent, permissionRefresh, requestNotifications) {
                         permissionDialog = true
                     }
-                    4 -> sectionState.SaveableStateProvider("statistics") { StatisticsScreen(workspace, state, zone) }
+                    4 -> sectionState.SaveableStateProvider("statistics") { StatisticsScreen(workspace, state, zone, model) }
                 }
             }
         }

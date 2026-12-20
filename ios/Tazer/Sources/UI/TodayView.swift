@@ -32,9 +32,7 @@ public struct TodayView: View {
     @State private var showFixedSheet = false
     @State private var showRescheduleSheet = false
     @State private var showBufferSheet = false
-    @State private var showBusySheet = false
-    @State private var showModeSheet = false
-    @State private var showReviewSheet = false
+    @State private var showDayControls = false
     @State private var showIcsImporter = false
 
     // 2-step Naikkan Jadwal Half-Sheet state
@@ -189,29 +187,21 @@ public struct TodayView: View {
                             Text(formattedIndonesianDate(day))
                                 .font(.headline.weight(.bold))
                                 .foregroundColor(neu.ink)
-                            Text("\(currentRows.count) blok · jeda \(buffer) menit")
-                                .font(.caption)
-                                .foregroundColor(neu.muted)
+                            DayCaption(day: day, blocks: currentRows.count, buffer: buffer) { showDayControls = true }
                         }
                         Spacer()
-                        if day == today {
-                            NeuPrimaryButton("Atur Ulang", systemImage: "arrow.triangle.2.circlepath", compact: true) {
-                                showRescheduleSheet = true
-                            }
-                            .accessibilityIdentifier("btn-atur-ulang")
-                        }
+                        DayControlPill(
+                            showReschedule: day == today,
+                            active: dayControlActive(appStore, day: day, today: today),
+                            reschedule: { showRescheduleSheet = true },
+                            open: { showDayControls = true }
+                        )
                     }
 
                     // Horizontal Date Strip
                     DateSpinnerStrip(selectedDay: $appStore.selectedDay, today: today)
 
-                    DayToolsStrip(
-                        day: day,
-                        today: today,
-                        openMode: { showModeSheet = true },
-                        openBusy: { showBusySheet = true },
-                        openReview: { showReviewSheet = true }
-                    )
+                    DayStatusRail(day: day, today: today)
 
                     // Focus Rhythm banner
                     HStack(spacing: 6) {
@@ -583,20 +573,8 @@ public struct TodayView: View {
                 .environment(\.neu, neu)
                 .presentationDetents([.medium, .large])
         }
-        .sheet(isPresented: $showBusySheet) {
-            BusySheet()
-                .environmentObject(appStore)
-                .environment(\.neu, neu)
-                .presentationDetents([.medium, .large])
-        }
-        .sheet(isPresented: $showModeSheet) {
-            DayModeSheet(day: day)
-                .environmentObject(appStore)
-                .environment(\.neu, neu)
-                .presentationDetents([.medium, .large])
-        }
-        .sheet(isPresented: $showReviewSheet) {
-            WeeklyReviewSheet()
+        .sheet(isPresented: $showDayControls) {
+            AturHariSheet(day: day, today: today)
                 .environmentObject(appStore)
                 .environment(\.neu, neu)
                 .presentationDetents([.medium, .large])
