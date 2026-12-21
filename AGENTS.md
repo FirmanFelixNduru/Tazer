@@ -6,22 +6,22 @@
 2. Terapkan `graphify`, `ponytail`, dan `i-have-adhd` di awal setiap penugasan. Skill wajib keempat, `impeccable`, berlaku untuk desain, redesign, hierarki, tipografi, warna, dan polish UI Android Compose. Baca `C:/Users/HP/.gemini/config/skills/impeccable/SKILL.md` sebelum mengerjakan UI dan verifikasi hasil render pada perangkat atau emulator. Ikuti perintah dan format handoff di bawah.
 3. Jaga batas modul. Android mengelola tugas, jadwal, dan timer lokal per UID. Backend mengelola verifikasi identitas, tier dan kuota Supabase, dan proxy AI. Android memakai Kotlin, Jetpack Compose Material 3, ViewModel, dan Room dalam satu Gradle module `:app`.
 4. Jaga biaya Rp 0 hingga rilis. Pakai layanan free tier tanpa kartu kredit dan distribusikan APK sideload. Simpan kunci server Gemini/Groq dan secret Supabase hanya di server. Backend memverifikasi sesi Supabase serta tier dan kuota sebelum AI. Kunci BYOK milik user dienkripsi di perangkat dan dipakai langsung ke provider.
-5. Tutup tugas setelah pemeriksaan yang relevan lulus dan hasilnya tercatat. Eskalasi ke `claude-opus-5-5` hanya setelah dua percobaan `claude-sonnet-5-5` `high` gagal pada bug atau tes yang sama, saat ada kasus scheduler/lifecycle atau race kompleks, atau saat audit keamanan kritis menjelang rilis. Mulai dengan `high`. Pakai `xhigh` hanya bila `high` masih buntu. Ikuti dispatch dan bukti yang diminta di [rencana eksekusi](docs/WAVE_PLAN.md).
+5. Tutup tugas setelah pemeriksaan yang relevan lulus dan hasilnya tercatat. Seluruh peran inti memakai `claude-opus-5-5` `high`. Naikkan ke `xhigh` hanya setelah dua percobaan `high` yang tercatat gagal pada bug atau tes yang sama. Rilis Android/iOS wajib melewati [gate interaksi UX](#gate-wajib-pre-release-ux-interaction--edge-case-audit). Ikuti dispatch dan bukti yang diminta di [rencana eksekusi](docs/WAVE_PLAN.md).
 
 ## Tim Orkestra Claude 5.5
 
-Sejak 26 November 2026 seluruh peran dikerjakan Tim Orkestra Claude. Orchestrator mencatat model dan effort aktual pada setiap dispatch dan handoff.
+Sejak 26 November 2026 seluruh peran dikerjakan Tim Orkestra Claude. Atas instruksi owner pada 21 Desember 2026, seluruh peran inti memakai `claude-opus-5-5` `high`. Orchestrator mencatat model dan effort aktual pada setiap dispatch dan handoff.
 
 | Peran | Model dan effort |
 | --- | --- |
-| Orchestrator (Tech Lead / PM) | `claude-sonnet-5-5` medium; high untuk handover dan gate rilis |
-| System & Algorithm Architect | `claude-sonnet-5-5` high |
-| Backend & AI Integration Dev | `claude-sonnet-5-5` medium; high untuk Auth, RLS, tier/kuota, dan keamanan Workers |
-| Android Core & Scheduler Dev | `claude-sonnet-5-5` high |
-| Android UI/UX (Compose) Dev | `claude-haiku-5-5` medium untuk komponen ringan; `claude-sonnet-5-5` medium untuk layar kompleks dan polish `impeccable` |
-| QA & Security Reviewer | `claude-sonnet-5-5` high |
-| Visual & UX Reference Analyst | `claude-sonnet-5-5` high; `claude-opus-5-5` high hanya untuk audit konflik design system atau alur interaksi kompleks |
-| Eskalasi | `claude-opus-5-5` high, `xhigh` hanya saat buntu total; pemicu sesuai aturan 5 |
+| Orchestrator (Tech Lead / PM) | `claude-opus-5-5` high |
+| System & Algorithm Architect | `claude-opus-5-5` high |
+| Backend & AI Integration Dev | `claude-opus-5-5` high |
+| Android Core & Scheduler Dev | `claude-opus-5-5` high |
+| Android UI/UX (Compose) dan iOS (SwiftUI) Dev | `claude-opus-5-5` high |
+| QA & Security Reviewer | `claude-opus-5-5` high |
+| Visual & UX Reference Analyst | `claude-opus-5-5` high |
+| Eskalasi | `claude-opus-5-5` xhigh; pemicu sesuai aturan 5 |
 
 Visual & UX Reference Analyst menganalisis foto, screenshot, atau video referensi UI dan alur kerja dari owner. Analyst menyimpan aset dengan nama deskriptif di `docs/references/`, memeriksa ukuran, lisensi, dan watermark sebelum aset ikut Git, lalu menyusun spesifikasi token visual: palet Light/Dark, shadow dan elevasi, tipografi, hierarki, kontras WCAG, serta pemetaan komponen. Saran konkret diteruskan kepada Android UI/UX Dev, Android Core Dev, dan System Architect sesuai `impeccable` dan `ponytail`. Kode UI baru diubah setelah owner menyetujui mockup.
 
@@ -73,13 +73,26 @@ Tazer/
 3. Backend wajib menguji token salah/kedaluwarsa/tercabut, tier FREE/PRO/BYOK, kuota habis dan persaingan request, serta parsing output AI dengan mock. Pastikan cabang tanpa otorisasi menghasilkan nol panggilan AI. Gate rilis mencakup inspeksi APK dan secret scan.
 4. Catat pemeriksaan yang belum dapat dijalankan beserta penyebabnya. Gate terkait tetap terbuka sampai ada bukti pada lingkungan yang sesuai.
 
+## Gate wajib: Pre-Release UX Interaction & Edge-Case Audit
+
+Berlaku untuk setiap rilis Android dan iOS. Tulis bukti tiap butir di handoff (nama tes, perangkat, screenshot). Butir tanpa bukti berarti gate masih terbuka. Latar belakang: v2.2.0 sampai v2.2.2 berturut-turut merilis bug strip tanggal karena perubahan satu gestur tidak diikuti audit elemen lain yang bergantung padanya.
+
+1. **State turunan.** Saat sebuah gestur atau sumber state berubah, cari semua pembaca state itu (`graphify query` dan pencarian kode), lalu periksa satu per satu: label bulan/tahun, judul dan subtitle, indikator aktif, tombol reset/`Hari Ini`, isi dan sorotan picker, serta label aksesibilitas. Tulis daftar elemen dan hasilnya.
+2. **Batas dan transisi nyata.** Uji Des → Jan, Jan → Des, serta geser jauh +30 dan -30 hari. Scroll tidak pernah memicu pilihan, dan tap selalu memilih tepat item yang diketuk. Uji juga tap `Hari Ini` ketika hari aktif sudah hari ini tetapi strip digeser jauh. Tidak boleh ada animasi ganti halaman penuh yang tidak diminta.
+3. **Gestur sistem.** Komponen yang digeser horizontal tidak boleh memicu Back saat disentuh di dalam batasnya (OPPO `f27c063e`: lebar tepi 60 px). Swipe pada tes memakai 20%–80% lebar komponen.
+4. **Render nyata.** Lihat screenshot kedua platform di Light dan Dark, termasuk komposit CI iOS, sebelum menyetujui rilis. Pastikan elemen aktif terbaca dan teks terpanjang (`September 2027`) tidak terpotong.
+5. **Paritas Android ↔ iOS.** Perubahan interaksi berperilaku sama di kedua platform, atau perbedaannya dicatat. API iOS harus tersedia sejak iOS 16.0.
+6. **Tes regresi.** Setiap bug interaksi mendapat tes yang gagal pada kode lama. Untuk UI, tesnya berupa instrumented test di HP dan XCUITest di CI, bukan hanya unit test helper.
+7. **Aturan rilis ketat.** Dilarang menerbitkan rilis GitHub (Android maupun iOS, termasuk tag `ios-v*`) selama gate HP fisik `f27c063e` belum lulus atau ada tes regresi yang gagal, kecuali owner menyetujuinya secara eksplisit. Catat persetujuan itu di handoff.
+
 ## Perangkat uji
 
 1. Perangkat uji default adalah HP fisik owner (saat ini `f27c063e` / `CPH2375`) lewat ADB. Selama HP itu terhubung, emulator QEMU tidak dinyalakan sama sekali agar RAM laptop tetap lega. Emulator hanya dipakai bila HP tidak tersedia, dan langsung dimatikan dengan `adb -s emulator-5554 emu kill` setelah selesai.
 2. Saat lebih dari satu perangkat terhubung, setiap perintah `adb` wajib memakai `-s <serial>`, dan Gradle memakai `ANDROID_SERIAL=<serial>`. Dengan begitu `connectedDebugAndroidTest` tidak pernah berjalan di perangkat yang salah.
 3. Di HP fisik owner, `adb reboot`, `adb uninstall com.tazer.taskorganizer`, `adb shell pm clear com.tazer.taskorganizer`, serta perubahan setelan sistem (DND, jam, zona) tanpa pemulihan **dilarang**. APK release hanya boleh dipasang dengan `adb -s <serial> install -r` (upgrade in-place), dan verifikasi visual memakai `adb -s <serial> exec-out screencap -p`.
 4. Build debug memakai `applicationIdSuffix = ".debug"` (`com.tazer.taskorganizer.debug`, label "Tazer Debug"), authority FileProvider `${applicationId}.scan`, dan skema deep link `tazer-debug://`. Dengan begitu `connectedDebugAndroidTest` di HP fisik terisolasi dari aplikasi harian owner. Setelah tes, hapus hanya `com.tazer.taskorganizer.debug` dan `com.tazer.taskorganizer.debug.test`.
-5. Tes yang butuh reboot nyata tidak dijalankan di HP pribadi. Logika boot dan pemulihan diuji lewat tes unit/instrumented tanpa reboot, dan keterbatasan ini dicatat di handoff.
+5. Sentuhan `adb shell input` hanya boleh dikirim setelah `dumpsys activity activities` memastikan `com.tazer.taskorganizer.debug` berada di depan. Tekan HOME sebelum membuka aplikasi debug, supaya Back tidak memunculkan aplikasi harian owner.
+6. Tes yang butuh reboot nyata tidak dijalankan di HP pribadi. Logika boot dan pemulihan diuji lewat tes unit/instrumented tanpa reboot, dan keterbatasan ini dicatat di handoff.
 
 ## Handoff `i-have-adhd`
 

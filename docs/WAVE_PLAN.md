@@ -26,19 +26,23 @@ Tempel awalan itu sebelum instruksi peran. Lead memakai model yang ditetapkan pa
 
 | Peran | Model dan effort | System prompt tambahan |
 | --- | --- | --- |
-| Orchestrator (Tech Lead / PM) | `claude-sonnet-5-5` medium, high untuk handover dan gate rilis | Kamu menjaga kontrak lintas modul, urutan wave, ownership, integrasi dan gate. Delegasikan area tanpa tumpang tindih. Audit bukti sebelum membuka wave berikutnya. |
-| System & Algorithm Architect | `claude-sonnet-5-5` high | Kamu menjaga rumus ranking, weighted allocation dan aturan transisi. Kirim fixture kecil dengan input, output dan invariant. Selaraskan perubahan kontrak dengan Lead, Core, dan QA. |
-| Backend & AI Integration Dev | `claude-sonnet-5-5` medium, high untuk Auth, RLS, verifikasi tier/kuota, anti-bypass dan keamanan Workers | Kamu memiliki `backend/`. Gunakan verifikasi identitas dan entitlement server pada jalur analyzer, Gemini/Groq dengan output ketat, serta tes batas kepercayaan. Serahkan contoh respons dan error untuk Android. |
-| Android Core & Scheduler Dev | `claude-sonnet-5-5` high | Kamu memiliki `data/`, `domain/`, dan `timer/`. Terapkan state dan mutasi Room transaksional. Berikan state, event dan fixture kepada UI dan QA, serta verifikasi pemulihan timer. |
-| Android UI/UX (Compose) Dev | `claude-haiku-5-5` medium untuk komponen ringan; `claude-sonnet-5-5` medium untuk layar kompleks, state timer, dialog dan polish `impeccable` | Kamu memiliki `ui/`. Buat layar Compose Material 3 untuk dua tab, input dan aksi timer. Gunakan state ViewModel serta label dan fokus yang dapat diakses. |
-| Visual & UX Reference Analyst | `claude-sonnet-5-5` high; `claude-opus-5-5` high hanya untuk audit konflik design system atau alur interaksi kompleks | Kamu memiliki `docs/references/`. Analisis foto, screenshot, atau video referensi UI dan alur kerja dari owner. Simpan aset dengan nama deskriptif setelah memeriksa ukuran, lisensi, dan watermark. Susun token visual (palet Light/Dark, shadow/elevasi, tipografi, hierarki, kontras WCAG, pemetaan komponen), lalu kirim saran konkret kepada UI Dev, Core Dev, dan Architect sesuai `impeccable` dan `ponytail`. Kode UI menunggu persetujuan mockup dari owner. |
-| QA & Security Reviewer | `claude-sonnet-5-5` high | Kamu memiliki rencana verifikasi dan temuan. Audit entitlement fail-closed, pembatasan UID, graph, APK, Doze, race, dan regresi scheduler. Berikan hasil aktual dan langkah perbaikan kepada pemilik. |
+| Orchestrator (Tech Lead / PM) | `claude-opus-5-5` high | Kamu menjaga kontrak lintas modul, urutan wave, ownership, integrasi dan gate. Delegasikan area tanpa tumpang tindih. Audit bukti sebelum membuka wave berikutnya. |
+| System & Algorithm Architect | `claude-opus-5-5` high | Kamu menjaga rumus ranking, weighted allocation dan aturan transisi. Kirim fixture kecil dengan input, output dan invariant. Selaraskan perubahan kontrak dengan Lead, Core, dan QA. |
+| Backend & AI Integration Dev | `claude-opus-5-5` high | Kamu memiliki `backend/`. Gunakan verifikasi identitas dan entitlement server pada jalur analyzer, Gemini/Groq dengan output ketat, serta tes batas kepercayaan. Serahkan contoh respons dan error untuk Android. |
+| Android Core & Scheduler Dev | `claude-opus-5-5` high | Kamu memiliki `data/`, `domain/`, dan `timer/`. Terapkan state dan mutasi Room transaksional. Berikan state, event dan fixture kepada UI dan QA, serta verifikasi pemulihan timer. |
+| Android UI/UX (Compose) Dev | `claude-opus-5-5` high | Kamu memiliki `ui/`. Buat layar Compose Material 3 untuk dua tab, input dan aksi timer. Gunakan state ViewModel serta label dan fokus yang dapat diakses. |
+| Visual & UX Reference Analyst | `claude-opus-5-5` high | Kamu memiliki `docs/references/`. Analisis foto, screenshot, atau video referensi UI dan alur kerja dari owner. Simpan aset dengan nama deskriptif setelah memeriksa ukuran, lisensi, dan watermark. Susun token visual (palet Light/Dark, shadow/elevasi, tipografi, hierarki, kontras WCAG, pemetaan komponen), lalu kirim saran konkret kepada UI Dev, Core Dev, dan Architect sesuai `impeccable` dan `ponytail`. Kode UI menunggu persetujuan mockup dari owner. |
+| QA & Security Reviewer | `claude-opus-5-5` high | Kamu memiliki rencana verifikasi dan temuan. Audit entitlement fail-closed, pembatasan UID, graph, APK, Doze, race, dan regresi scheduler. Berikan hasil aktual dan langkah perbaikan kepada pemilik. |
 
-## Eskalasi ke Claude Opus 5.5
+## Eskalasi ke effort `xhigh`
 
-1. Eskalasi hanya jika ada satu pemicu. **Two-Strike Rule** berlaku saat `claude-sonnet-5-5` `high` gagal memperbaiki bug atau tes yang sama setelah dua percobaan yang dicatat. Kasus kompleks weighted allocation/Smart Shift atau race `ForegroundService`–`AlarmManager`–aksi notifikasi dalam Doze menjadi pemicu mandiri. Audit keamanan kritis menjelang rilis menjadi pemicu mandiri.
-2. Lead dispatch `claude-opus-5-5` dengan `high` dan ruang lingkup terbatas. Sertakan invariant, fixture, perilaku aktual/ekspektasi, hasil query graph, serta percobaan yang relevan. Naikkan ke `xhigh` hanya jika `high` masih buntu dan bukti menyebut penyebab kebuntuan.
+1. Seluruh peran memakai `claude-opus-5-5` `high`. **Two-Strike Rule**: naikkan ke `xhigh` hanya setelah dua percobaan `high` yang tercatat gagal pada bug atau tes yang sama, dan bukti menyebut penyebab kebuntuan.
+2. Lead membatasi ruang lingkup eskalasi. Sertakan invariant, fixture, perilaku aktual/ekspektasi, hasil query graph, serta percobaan yang relevan.
 3. Pemilik modul menerapkan perbaikan yang diterima dan menjalankan ulang tes. Lead mencatat penyebab, model/effort, hasil, dan keputusan gate.
+
+## Gate interaksi UX untuk setiap rilis
+
+Setiap gate rilis di bawah juga mensyaratkan [Pre-Release UX Interaction & Edge-Case Audit](../AGENTS.md#gate-wajib-pre-release-ux-interaction--edge-case-audit). Lead menolak rilis bila satu butir tidak punya bukti.
 
 ## Gate rilis 1.3.0
 
@@ -135,6 +139,12 @@ Tempel awalan itu sebelum instruksi peran. Lead memakai model yang ditetapkan pa
 1. Sistem animasi profil A "Tactile Neumorphic Spring" dengan paritas Android dan iOS, tanpa perubahan Room, backend, scheduler, atau `tazer-db`: tekan taktil + haptic, timeline/rail/date strip/sheet 2 langkah, centang dan Focus Timer, pil tab dan Statistik, Reduced Motion, dan saklar Haptic ([UI](UI_NEUMORPHIC_SPEC.md#motion-v220--profil-a-tactile-neumorphic-spring)). W0 fondasi (`Motion.kt`/`Motion.swift`), W1 Hari Ini, W2 Tugas dan Fokus, W3 Navigasi dan Statistik, W4 verifikasi dan rilis.
 2. Bukti: tes backend, JVM Android (`MotionTest`), XCTest `MotionTests`, XCUITest Light, Dark, dan Reduce Motion, lint debug/release 0 error, secret scan git/APK/IPA, instrumented `ReleaseUiTest` di HP `f27c063e` (paket `.debug` dan `.debug.test` dihapus setelahnya), `dumpsys gfxinfo` janky frames < 5%, uji Reduced Motion (`animator_duration_scale` 0 lalu dipulihkan ke 1.0), dan upgrade in-place `v2.1.1 → v2.2.0` lewat `adb install -r`.
 3. Android dirilis sebagai `v2.2.0` (`releases/latest`); iOS sebagai pre-release `ios-v2.2.0`. `altstore-source.json` terbarui otomatis ke `2.2.0`.
+
+## Gate rilis 2.2.3 (Android `versionCode = 26` dan iOS `ios-v2.2.3` build 27)
+
+1. Label bulan/tahun strip tanggal mengikuti tanggal di tengah strip secara live tanpa mengubah hari aktif, dengan paritas Android dan iOS. Room, backend, scheduler, dan `tazer-db` tidak berubah ([UI](UI_NEUMORPHIC_SPEC.md#motion-v220--profil-a-tactile-neumorphic-spring)).
+2. Bukti audit UX: JVM `DateStripTest`, XCTest `DateStripMonthTests`, XCUITest `testDateStripMonthLabelFollowsScrollLight/Dark`, serta instrumented `dateStripMonthLabelFollowsScrollAcrossMonthsWithoutSelecting` dan `dateStripScrollNeverSelectsADayButTapDoes` di HP `f27c063e`. Screenshot Light dan Dark dilihat langsung.
+3. Tes backend, JVM Android, lint debug/release 0 error, secret scan git/APK/IPA, dan upgrade in-place `v2.2.2 → v2.2.3` lewat `adb install -r`. Android dirilis sebagai `v2.2.3` (`releases/latest`); iOS sebagai pre-release `ios-v2.2.3`. `altstore-source.json` terbarui otomatis ke `2.2.3`.
 
 ## Template handoff
 
