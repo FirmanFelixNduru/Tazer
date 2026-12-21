@@ -19,6 +19,16 @@
       "screenshots": [],
       "versions": [
         {
+          "version": "2.2.3",
+          "buildVersion": "27",
+          "date": "2026-12-21",
+          "localizedDescription": "Tazer iOS v2.2.3: Lagi Sibuk + Kembalikan, langganan Google Calendar iCal gratis, Preset Hari, Refleksi Mingguan dengan saran kalibrasi, plus Cloud Sync Supabase aktif. Perbaikan 2.2.3: label bulan mengikuti strip tanggal saat digeser, tanggal aktif terbaca jelas, dan tombol Hari Ini selalu tersedia. Hari tetap hanya berganti saat tanggal diketuk.",
+          "downloadURL": "https://github.com/FirmanFelixNduru/Tazer/releases/download/ios-v2.2.3/Tazer-iOS-v2.2.3.ipa",
+          "size": 2223517,
+          "sha256": "f9332a27f2da6470ae604a323f21645d06fa4f2546159e36180e00e0894c4cb9",
+          "minOSVersion": "16.0"
+        },
+        {
           "version": "2.2.2",
           "buildVersion": "26",
           "date": "2026-12-21",
@@ -83,11 +93,11 @@
         "entitlements": [],
         "privacy": {}
       },
-      "version": "2.2.2",
+      "version": "2.2.3",
       "versionDate": "2026-12-21",
-      "versionDescription": "Tazer iOS v2.2.2: Lagi Sibuk + Kembalikan, langganan Google Calendar iCal gratis, Preset Hari, Refleksi Mingguan dengan saran kalibrasi, plus Cloud Sync Supabase aktif. Perbaikan 2.2.2: hari hanya berganti saat tanggal diketuk; geser strip atau layar tidak mengganti hari.",
-      "downloadURL": "https://github.com/FirmanFelixNduru/Tazer/releases/download/ios-v2.2.2/Tazer-iOS-v2.2.2.ipa",
-      "size": 2203157
+      "versionDescription": "Tazer iOS v2.2.3: Lagi Sibuk + Kembalikan, langganan Google Calendar iCal gratis, Preset Hari, Refleksi Mingguan dengan saran kalibrasi, plus Cloud Sync Supabase aktif. Perbaikan 2.2.3: label bulan mengikuti strip tanggal saat digeser, tanggal aktif terbaca jelas, dan tombol Hari Ini selalu tersedia. Hari tetap hanya berganti saat tanggal diketuk.",
+      "downloadURL": "https://github.com/FirmanFelixNduru/Tazer/releases/download/ios-v2.2.3/Tazer-iOS-v2.2.3.ipa",
+      "size": 2223517
     }
   ],
   "news": []
