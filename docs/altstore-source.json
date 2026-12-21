@@ -19,6 +19,16 @@
       "screenshots": [],
       "versions": [
         {
+          "version": "2.2.1",
+          "buildVersion": "25",
+          "date": "2026-12-21",
+          "localizedDescription": "Tazer iOS v2.2.1: Lagi Sibuk + Kembalikan, langganan Google Calendar iCal gratis, Preset Hari, Refleksi Mingguan dengan saran kalibrasi, plus Cloud Sync Supabase aktif. Perbaikan 2.2.1: tab Hari Ini tidak lagi berganti halaman saat pindah tanggal.",
+          "downloadURL": "https://github.com/FirmanFelixNduru/Tazer/releases/download/ios-v2.2.1/Tazer-iOS-v2.2.1.ipa",
+          "size": 2213985,
+          "sha256": "dbcf72b26eba76b7f8369dbc0f653013b3939cd2039ed0b0b70e5b3d90bc1d56",
+          "minOSVersion": "16.0"
+        },
+        {
           "version": "2.2.0",
           "buildVersion": "24",
           "date": "2026-12-21",
@@ -63,11 +73,11 @@
         "entitlements": [],
         "privacy": {}
       },
-      "version": "2.2.0",
+      "version": "2.2.1",
       "versionDate": "2026-12-21",
-      "versionDescription": "Tazer iOS v2.2.0: Lagi Sibuk + Kembalikan, langganan Google Calendar iCal gratis, Preset Hari, Refleksi Mingguan dengan saran kalibrasi, plus Cloud Sync Supabase aktif.",
-      "downloadURL": "https://github.com/FirmanFelixNduru/Tazer/releases/download/ios-v2.2.0/Tazer-iOS-v2.2.0.ipa",
-      "size": 2208751
+      "versionDescription": "Tazer iOS v2.2.1: Lagi Sibuk + Kembalikan, langganan Google Calendar iCal gratis, Preset Hari, Refleksi Mingguan dengan saran kalibrasi, plus Cloud Sync Supabase aktif. Perbaikan 2.2.1: tab Hari Ini tidak lagi berganti halaman saat pindah tanggal.",
+      "downloadURL": "https://github.com/FirmanFelixNduru/Tazer/releases/download/ios-v2.2.1/Tazer-iOS-v2.2.1.ipa",
+      "size": 2213985
     }
   ],
   "news": []
