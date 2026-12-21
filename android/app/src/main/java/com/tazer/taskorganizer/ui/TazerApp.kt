@@ -389,7 +389,7 @@ private fun WorkspaceScreen(
                             fadeOut(if (reducedMotion) snap() else tween(90)) using SizeTransform(clip = false) { _, _ -> snap() }
                     },
                     label = "tab-content",
-                ) { target -> when (target) {
+                ) { target -> Column(Modifier.fillMaxSize()) { when (target) {
                     0 -> TasksScreen(workspace, state, zone, archivedTab, { archivedTab = it }, model) {
                         taskEditorId = it.id
                     }
@@ -418,7 +418,7 @@ private fun WorkspaceScreen(
                         permissionDialog = true
                     }
                     4 -> sectionState.SaveableStateProvider("statistics") { StatisticsScreen(workspace, state, zone, model) }
-                } }
+                } } }
             }
         }
     }
