@@ -25,7 +25,6 @@ public struct TodayView: View {
     @Environment(\.neu) private var neu
 
     @State private var showAddMenu = false
-    @State private var stripFrame: CGRect = .zero
     @State private var showAddTask = false
     @State private var editingRoutine: RoutineItem? = nil
     @State private var showRoutineSheet = false
@@ -201,7 +200,6 @@ public struct TodayView: View {
 
                     // Horizontal Date Strip
                     DateSpinnerStrip(selectedDay: $appStore.selectedDay, today: today)
-                        .background(GeometryReader { g in Color.clear.preference(key: TodayStripFrameKey.self, value: g.frame(in: .named("todayViewport"))) })
 
                     DayStatusRail(day: day, today: today)
 
@@ -433,24 +431,7 @@ public struct TodayView: View {
                 .tzAnimation(TzMotion.spatial, value: currentRows.map { "\($0.id)@\($0.start)" })
                 .tzAnimation(TzMotion.spatial, value: appStore.busyUndo != nil)
             }
-            .coordinateSpace(name: "todayViewport")
-            .onPreferenceChange(TodayStripFrameKey.self) { stripFrame = $0 }
-            .gesture(
-                DragGesture(minimumDistance: 36, coordinateSpace: .named("todayViewport"))
-                    .onEnded { value in
-                        // v2.2.1: a swipe that starts on the date strip only scrolls the strip, never changes the day.
-                        if !stripFrame.insetBy(dx: -4, dy: -8).contains(value.startLocation),
-                           abs(value.translation.width) > abs(value.translation.height) * 1.4 {
-                            TzMotion.with(TzMotion.spatial) {
-                                if value.translation.width < -40 {
-                                    appStore.selectedDay = day.addingDays(1)
-                                } else if value.translation.width > 40 {
-                                    appStore.selectedDay = day.addingDays(-1)
-                                }
-                            }
-                        }
-                    }
-            )
+            // v2.2.2: no horizontal swipe changes the day; only tapping a date does.
 
             // Scrim when FAB menu is open
             if showAddMenu {
@@ -643,11 +624,6 @@ public struct TodayView: View {
 }
 
 // MARK: - Hari Ini Subcomponents
-
-private struct TodayStripFrameKey: PreferenceKey {
-    static var defaultValue: CGRect = .zero
-    static func reduce(value: inout CGRect, nextValue: () -> CGRect) { value = nextValue() }
-}
 
 private struct DateSpinnerStrip: View {
     @Environment(\.neu) private var neu

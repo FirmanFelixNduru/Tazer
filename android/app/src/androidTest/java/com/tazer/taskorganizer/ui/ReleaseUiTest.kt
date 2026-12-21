@@ -1529,6 +1529,45 @@ class ReleaseUiTest {
         }
     }
 
+    /** v2.2.2: the date strip is click-to-select only; scrolling it browses without changing the active day. */
+    @Test
+    fun dateStripScrollNeverSelectsADayButTapDoes() {
+        try {
+            launch()
+            val start = LocalDate.of(2026, 6, 10)
+            val format = DateTimeFormatter.ofLocalizedDate(java.time.format.FormatStyle.FULL).withLocale(Indonesian)
+            instrumentation.runOnMainSync {
+                (activity as ComponentActivity).setContent {
+                    MaterialTheme {
+                        val dayState = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(start) }
+                        val day = dayState.value
+                        Column {
+                            androidx.compose.material3.Text("aktif=$day")
+                            DateSpinner(day, start, { dayState.value = it })
+                        }
+                    }
+                }
+            }
+            waitFor("Strip did not render") { findText("aktif=$start") != null }
+            val strip = waitForNode("Strip missing") { find { it.contentDescription?.toString() == "Pilih tanggal" } }
+            val r = bounds(strip)
+            repeat(3) {
+                swipe(r.right - 40f, r.exactCenterY(), r.left + 40f, r.exactCenterY())
+                swipe(r.left + 40f, r.exactCenterY(), r.right - 40f, r.exactCenterY())
+            }
+            swipe(r.right - 40f, r.exactCenterY(), r.left + 40f, r.exactCenterY())
+            SystemClock.sleep(1_200)
+            assertTrue("Scrolling the strip must not change the active day", findText("aktif=$start") != null)
+            val clickable = nodes { it.isClickable && it.contentDescription?.toString()?.let { d -> d != "Pilih tanggal" && d.contains(" ") && d.first().isLetter() && d.contains("20") } == true }
+                .firstOrNull { it.contentDescription?.toString()?.startsWith(format.format(start)) != true }
+            assertTrue("A visible date to tap", clickable != null)
+            tapNode(clickable!!)
+            waitFor("Tap must change the active day") { find { it.text?.toString()?.startsWith("aktif=") == true && it.text?.toString() != "aktif=$start" } != null }
+        } finally {
+            finish()
+        }
+    }
+
     private fun setText(label: String, value: String) {
         waitFor("Text field $label missing") {
             val field = find { (it.contentDescription?.toString() == label || hasText(it, label)) && it.isEditable }

@@ -63,3 +63,15 @@ final class MotionTests: XCTestCase {
         XCTAssertFalse(TzHaptics.enabled)
     }
 }
+
+/// v2.2.2 regression: Hari Ini must stay click-to-select only (no swipe-to-change-day gesture).
+final class TodayNoSwipeDayChangeTests: XCTestCase {
+    func testTodayViewHasNoHorizontalDragGestureThatChangesTheDay() throws {
+        let url = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Tazer/Sources/UI/TodayView.swift")
+        let source = try String(contentsOf: url, encoding: .utf8)
+        XCTAssertFalse(source.contains("DragGesture"), "swipe must not change the selected day")
+        XCTAssertFalse(source.contains("selectedDay = day.addingDays"), "only tapping a date may change selectedDay")
+    }
+}

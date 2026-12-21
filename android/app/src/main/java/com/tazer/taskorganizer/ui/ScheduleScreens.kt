@@ -22,8 +22,6 @@ import com.tazer.taskorganizer.data.UserKind
 import com.tazer.taskorganizer.domain.FocusPresetMode
 import com.tazer.taskorganizer.timer.BriefingPreferences
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.snapping.SnapPosition
-import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -58,10 +56,8 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
@@ -92,10 +88,7 @@ import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.time.format.TextStyle
 import kotlin.math.abs
-import kotlinx.coroutines.coroutineScope
 import com.tazer.taskorganizer.domain.TaskSearch
-import kotlinx.coroutines.flow.filterNotNull
-import kotlinx.coroutines.launch
 
 private val SpinnerDateFormat = DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL).withLocale(Indonesian)
 
@@ -105,7 +98,6 @@ internal fun DateSpinner(day: LocalDate, today: LocalDate, selectDay: (LocalDate
     val dayCount = 1_400_001
     val selectedIndex = (day.toEpochDay() - startEpoch).coerceIn(0, dayCount - 1L).toInt()
     val dates = rememberLazyListState(initialFirstVisibleItemIndex = selectedIndex)
-    val latestSelectDay by rememberUpdatedState(selectDay)
     var navigationRequest by remember { mutableIntStateOf(0) }
     val request = navigationRequest
 
@@ -114,28 +106,15 @@ internal fun DateSpinner(day: LocalDate, today: LocalDate, selectDay: (LocalDate
         selectDay(date)
     }
 
+    // v2.2.2: click-to-select only. Scrolling the strip merely browses; the day changes solely through navigateTo
+    // (tap, month picker, "Hari Ini"). This effect only re-centres the chosen date after such an explicit change.
     LaunchedEffect(dates, selectedIndex, request) {
         val layout = dates.layoutInfo
         val viewportCenter = (layout.viewportStartOffset + layout.viewportEndOffset) / 2f
         val target = layout.visibleItemsInfo.firstOrNull { it.index == selectedIndex }
-        coroutineScope {
-            // A new drag can cancel the centering animation while the observer stays active.
-            launch {
-                when {
-                    target == null -> dates.scrollToItem(selectedIndex)
-                    abs(target.offset + target.size / 2f - viewportCenter) > 1f -> dates.animateScrollToItem(selectedIndex)
-                }
-            }
-        }
-        snapshotFlow {
-            if (navigationRequest != request || dates.isScrollInProgress) null
-            else {
-                val settled = dates.layoutInfo
-                val center = (settled.viewportStartOffset + settled.viewportEndOffset) / 2f
-                settled.visibleItemsInfo.minByOrNull { abs(it.offset + it.size / 2f - center) }?.index
-            }
-        }.filterNotNull().collect { index ->
-            if (index != selectedIndex) latestSelectDay(LocalDate.ofEpochDay(startEpoch + index))
+        when {
+            target == null -> dates.scrollToItem(selectedIndex)
+            abs(target.offset + target.size / 2f - viewportCenter) > 1f -> dates.animateScrollToItem(selectedIndex)
         }
     }
 
@@ -168,7 +147,6 @@ internal fun DateSpinner(day: LocalDate, today: LocalDate, selectDay: (LocalDate
                 state = dates,
                 contentPadding = PaddingValues(horizontal = (maxWidth - cellWidth) / 2),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                flingBehavior = rememberSnapFlingBehavior(dates, SnapPosition.Center),
             ) {
                 items(dayCount, key = { startEpoch + it }) { index ->
                     val date = LocalDate.ofEpochDay(startEpoch + index)
