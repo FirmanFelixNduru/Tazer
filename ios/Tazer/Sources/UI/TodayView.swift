@@ -428,10 +428,10 @@ public struct TodayView: View {
                 .padding(.horizontal, 18)
                 .padding(.top, 4)
                 .padding(.bottom, 150)
+                // v2.2.1: switching day never animates the page (innermost, so it wins); only same-day reorders do.
+                .animation(nil, value: day.epochDay)
                 .tzAnimation(TzMotion.spatial, value: currentRows.map { "\($0.id)@\($0.start)" })
                 .tzAnimation(TzMotion.spatial, value: appStore.busyUndo != nil)
-                // v2.2.1: switching day never animates the page; only reorders within the same day do.
-                .transaction(value: day.epochDay) { $0.animation = nil }
             }
             .coordinateSpace(name: "todayViewport")
             .onPreferenceChange(TodayStripFrameKey.self) { stripFrame = $0 }
