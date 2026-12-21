@@ -1551,17 +1551,23 @@ class ReleaseUiTest {
             waitFor("Strip did not render") { findText("aktif=$start") != null }
             val strip = waitForNode("Strip missing") { find { it.contentDescription?.toString() == "Pilih tanggal" } }
             val r = bounds(strip)
+            // Stay clear of the screen edges: a swipe starting within ~24 dp of an edge is the system back gesture on
+            // gesture-navigation phones, which would finish the activity instead of scrolling the strip.
+            val near = r.left + r.width() * 0.2f
+            val far = r.right - r.width() * 0.2f
             repeat(3) {
-                swipe(r.right - 40f, r.exactCenterY(), r.left + 40f, r.exactCenterY())
-                swipe(r.left + 40f, r.exactCenterY(), r.right - 40f, r.exactCenterY())
+                swipe(far, r.exactCenterY(), near, r.exactCenterY())
+                swipe(near, r.exactCenterY(), far, r.exactCenterY())
             }
-            swipe(r.right - 40f, r.exactCenterY(), r.left + 40f, r.exactCenterY())
+            swipe(far, r.exactCenterY(), near, r.exactCenterY())
             SystemClock.sleep(1_200)
             assertTrue("Scrolling the strip must not change the active day", findText("aktif=$start") != null)
-            val clickable = nodes { it.isClickable && it.contentDescription?.toString()?.let { d -> d != "Pilih tanggal" && d.contains(" ") && d.first().isLetter() && d.contains("20") } == true }
-                .firstOrNull { it.contentDescription?.toString()?.startsWith(format.format(start)) != true }
-            assertTrue("A visible date to tap", clickable != null)
-            tapNode(clickable!!)
+            // Compose date cells expose a click action but not isClickable on every device, so tap the cell's centre directly.
+            val cell = nodes { it.contentDescription?.toString()?.let { d -> d != "Pilih tanggal" && d.contains(" ") && d.first().isLetter() && d.contains("20") } == true }
+                .firstOrNull { it.contentDescription?.toString()?.startsWith(format.format(start)) != true && bounds(it).width() > 0 && bounds(it).left >= r.left && bounds(it).right <= r.right }
+            assertTrue("A visible date to tap", cell != null)
+            val c = bounds(cell!!)
+            tap(c.exactCenterX(), c.exactCenterY())
             waitFor("Tap must change the active day") { find { it.text?.toString()?.startsWith("aktif=") == true && it.text?.toString() != "aktif=$start" } != null }
         } finally {
             finish()
