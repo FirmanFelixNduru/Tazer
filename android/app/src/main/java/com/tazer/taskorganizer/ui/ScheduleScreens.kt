@@ -36,12 +36,14 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListLayoutInfo
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
@@ -51,6 +53,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -92,6 +95,13 @@ import com.tazer.taskorganizer.domain.TaskSearch
 
 private val SpinnerDateFormat = DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL).withLocale(Indonesian)
 
+/** The date whose cell is nearest the strip's viewport centre, or null before the first layout. Display only. */
+internal fun visibleCenterDay(layout: LazyListLayoutInfo, startEpoch: Long): LocalDate? {
+    val centre = (layout.viewportStartOffset + layout.viewportEndOffset) / 2f
+    return layout.visibleItemsInfo.minByOrNull { abs(it.offset + it.size / 2f - centre) }
+        ?.let { LocalDate.ofEpochDay(startEpoch + it.index) }
+}
+
 @Composable
 internal fun DateSpinner(day: LocalDate, today: LocalDate, selectDay: (LocalDate) -> Unit, modifier: Modifier = Modifier) {
     val startEpoch = rememberSaveable { day.toEpochDay() - 700_000 }
@@ -118,16 +128,26 @@ internal fun DateSpinner(day: LocalDate, today: LocalDate, selectDay: (LocalDate
         }
     }
 
+    // v2.2.3: the month label follows the date at the strip's centre while browsing. Display only: it never calls
+    // selectDay. Before the first layout it falls back to the active day's month.
+    val visibleMonth by remember(dates, startEpoch, day) {
+        derivedStateOf { YearMonth.from(visibleCenterDay(dates.layoutInfo, startEpoch) ?: day) }
+    }
+
     val colors = MaterialTheme.colorScheme
     Column(modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-            MonthPicker(YearMonth.from(day)) { month -> navigateTo(month.atDay(day.dayOfMonth.coerceAtMost(month.lengthOfMonth()))) }
-            FilledTonalButton(onClick = { navigateTo(today) }, border = BorderStroke(1.dp, colors.outline)) { Text("Hari Ini") }
+            // The label takes what "Hari Ini" leaves, so a long month never squeezes the button at large font sizes.
+            MonthPicker(visibleMonth, Modifier.weight(1f, fill = false).padding(end = 8.dp)) { month ->
+                navigateTo(month.atDay(day.dayOfMonth.coerceAtMost(month.lengthOfMonth())))
+            }
+            FilledTonalButton(onClick = { navigateTo(today) }, border = BorderStroke(1.dp, colors.outline)) { Text("Hari Ini", maxLines = 1) }
         }
         BoxWithConstraints(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
             val cellWidth = 56.dp.coerceAtMost(maxWidth)
             LazyRow(
-                modifier = Modifier.fillMaxWidth().testTag("schedule-date-spinner").selectableGroup()
+                // Scrolling from the strip's edge must not trigger the system back gesture.
+                modifier = Modifier.fillMaxWidth().systemGestureExclusion().testTag("schedule-date-spinner").selectableGroup()
                     .semantics { contentDescription = "Pilih tanggal" }
                     .drawWithCache {
                         val fade = 24.dp.toPx().coerceAtMost(size.width / 6f)

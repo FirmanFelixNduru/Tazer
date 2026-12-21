@@ -31,6 +31,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.text.TextAutoSize
 import com.tazer.taskorganizer.data.CalendarEvent
 import com.tazer.taskorganizer.data.WorkSession
 import com.tazer.taskorganizer.data.WorkSessionState
@@ -51,14 +53,18 @@ private val shortDateLabel = DateTimeFormatter.ofPattern("d MMM", Indonesian)
 private val sundayFirst = listOf("Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab")
 
 @Composable
-internal fun MonthPicker(month: YearMonth, selectMonth: (YearMonth) -> Unit) {
+internal fun MonthPicker(month: YearMonth, modifier: Modifier = Modifier, selectMonth: (YearMonth) -> Unit) {
     var pickerOpen by rememberSaveable { mutableStateOf(false) }
     FilledTonalButton(
         onClick = { pickerOpen = true },
-        modifier = Modifier.testTag("calendar-month-picker"),
+        modifier = modifier.testTag("calendar-month-picker"),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-    ) { Text(monthLabel.format(month), textAlign = TextAlign.Center, maxLines = 1) }
-    if (pickerOpen) MonthPickerDialog(month, selectMonth) { pickerOpen = false }
+    ) {
+        Text(monthLabel.format(month), textAlign = TextAlign.Center, maxLines = 1,
+            autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = MaterialTheme.typography.labelLarge.fontSize))
+    }
+    // The label can still move while the strip settles, so the open dialog keeps the month it was opened with.
+    if (pickerOpen) MonthPickerDialog(remember { month }, selectMonth) { pickerOpen = false }
 }
 
 @Composable

@@ -175,6 +175,7 @@ public struct CalendarView: View {
                                             )
                                         }
                                         .buttonStyle(.plain)
+                                        .accessibilityIdentifier("calendar-day-\(date.epochDay)")
                                     } else {
                                         Color.clear.frame(height: 46)
                                     }

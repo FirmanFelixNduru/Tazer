@@ -50,6 +50,126 @@ final class TazerScreenshotTests: XCTestCase {
         saveScreenshot(named: "reducemotion_review")
     }
 
+    func testDateStripMonthLabelFollowsScrollLight() {
+        dateStripFlow(themeArg: "Light", prefix: "light")
+    }
+
+    func testDateStripMonthLabelFollowsScrollDark() {
+        dateStripFlow(themeArg: "Dark", prefix: "dark")
+    }
+
+    /// v2.2.3: scrolling the strip moves only its month label (Des -> Jan -> Nov); a tapped date, Hari Ini and the
+    /// Kalender tab move the active day and bring strip and label along. The demo day is 2026-12-20.
+    private func dateStripFlow(themeArg: String, prefix: String) {
+        let app = XCUIApplication()
+        app.launchArguments = ["-UITestMode", "-UITestTheme", themeArg]
+        app.launch()
+
+        let title = element(app, "today-title")
+        let label = element(app, "strip-month-label")
+        let demoDay = element(app, "strip-day-20807")
+        XCTAssertTrue(title.waitForExistence(timeout: 8))
+        XCTAssertTrue(demoDay.waitForExistence(timeout: 5), "The strip must start on the active day")
+        XCTAssertEqual(title.label, "Minggu, 20 Desember")
+        XCTAssertEqual(label.label, "Desember 2026")
+
+        XCTAssertGreaterThan(Self.colorDistance(demoDay, element(app, "strip-day-20808")), 60,
+                             "The active day needs its filled pill, or its light label is invisible")
+
+        let width = app.frame.width
+        let y = demoDay.frame.midY
+        func drag(from: CGFloat, to: CGFloat) {
+            let origin = app.coordinate(withNormalizedOffset: .zero)
+            origin.withOffset(CGVector(dx: width * from, dy: y))
+                .press(forDuration: 0.05, thenDragTo: origin.withOffset(CGVector(dx: width * to, dy: y)))
+        }
+        /// Fully visible strip cells as (epoch day, element).
+        func cells() -> [(Int, XCUIElement)] {
+            app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'strip-day-'")).allElementsBoundByIndex.compactMap { cell in
+                guard let epoch = Int(cell.identifier.dropFirst("strip-day-".count)),
+                      cell.frame.minX >= 16, cell.frame.maxX <= width - 16 else { return nil }
+                return (epoch, cell)
+            }
+        }
+        func assertBrowsing(_ step: String) {
+            usleep(700_000)
+            XCTAssertEqual(title.label, "Minggu, 20 Desember", "\(step): scrolling must not change the active day")
+            guard let centred = cells().min(by: { abs($0.1.frame.midX - width / 2) < abs($1.1.frame.midX - width / 2) }) else {
+                return XCTFail("\(step): no strip cell on screen")
+            }
+            XCTAssertEqual(label.label, Self.monthYear(centred.0), "\(step): label must name the centred day's month")
+        }
+        func browse(to month: String, forward: Bool) {
+            for _ in 0..<14 where label.label != month {
+                if forward { drag(from: 0.8, to: 0.2) } else { drag(from: 0.2, to: 0.8) }
+                assertBrowsing("Towards \(month)")
+            }
+            XCTAssertEqual(label.label, month)
+        }
+
+        browse(to: "Januari 2027", forward: true)
+        saveScreenshot(named: "\(prefix)_strip_browse")
+        browse(to: "Desember 2026", forward: false)
+        browse(to: "November 2026", forward: false)
+
+        let today = element(app, "strip-today")
+        today.tap()
+        XCTAssertTrue(waitForLabel(label, "Desember 2026"), "Hari Ini must bring a browsed strip back")
+        XCTAssertTrue(demoDay.waitForExistence(timeout: 3))
+
+        browse(to: "Januari 2027", forward: true)
+        guard let pick = cells().first(where: { Self.monthYear($0.0) == "Januari 2027" }) else {
+            return XCTFail("No January cell to tap")
+        }
+        pick.1.tap()
+        XCTAssertTrue(waitForLabel(title, Self.title(pick.0)), "Tapping must select that date, got \(title.label)")
+        XCTAssertTrue(waitForLabel(label, "Januari 2027"))
+        today.tap()
+        XCTAssertTrue(waitForLabel(title, "Minggu, 20 Desember"))
+        XCTAssertTrue(waitForLabel(label, "Desember 2026"))
+
+        // Kalender -> pick 15 Dec -> back: strip and label open on that day.
+        element(app, "tab-2").tap()
+        let calendarDay = element(app, "calendar-day-20802")
+        XCTAssertTrue(calendarDay.waitForExistence(timeout: 5))
+        calendarDay.tap()
+        element(app, "tab-0").tap()
+        XCTAssertTrue(waitForLabel(title, "Selasa, 15 Desember"), "Got \(title.label)")
+        XCTAssertEqual(label.label, "Desember 2026")
+        XCTAssertTrue(element(app, "strip-day-20802").waitForExistence(timeout: 3))
+    }
+
+    private func waitForLabel(_ element: XCUIElement, _ text: String) -> Bool {
+        let done = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == %@", text), object: element)
+        return XCTWaiter().wait(for: [done], timeout: 5) == .completed
+    }
+
+    /// Largest channel difference (0...255) between two cells' backgrounds, sampled beside the label.
+    private static func colorDistance(_ a: XCUIElement, _ b: XCUIElement) -> Int {
+        func sample(_ element: XCUIElement) -> [Int] {
+            guard let image = element.screenshot().image.cgImage else { return [0, 0, 0] }
+            var pixel = [UInt8](repeating: 0, count: 4)
+            let context = CGContext(data: &pixel, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+                                    space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+            // Draw the image so that the point at 12% width, half height lands on the single pixel.
+            let w = CGFloat(image.width), h = CGFloat(image.height)
+            context?.draw(image, in: CGRect(x: -w * 0.12, y: -h * 0.5, width: w, height: h))
+            return pixel.prefix(3).map(Int.init)
+        }
+        return zip(sample(a), sample(b)).map { abs($0 - $1) }.max() ?? 0
+    }
+
+    private static func format(_ epochDay: Int, _ pattern: String) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "id_ID")
+        formatter.timeZone = TimeZone(identifier: "UTC")
+        formatter.dateFormat = pattern
+        return formatter.string(from: Date(timeIntervalSince1970: Double(epochDay) * 86_400))
+    }
+
+    private static func monthYear(_ epochDay: Int) -> String { format(epochDay, "MMMM yyyy") }
+    private static func title(_ epochDay: Int) -> String { format(epochDay, "EEEE, d MMMM yyyy") }
+
     /// v2.1.0: each new sheet is captured in a fresh launch so no dismissal gesture is needed.
     private func captureV210Flow(themeArg: String, prefix: String) {
         func launch() -> XCUIApplication {

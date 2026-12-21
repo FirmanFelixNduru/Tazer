@@ -1574,6 +1574,101 @@ class ReleaseUiTest {
         }
     }
 
+    /**
+     * v2.2.3: the strip's month label always names the month at the strip's centre (Des -> Jan, Jan -> Des, Nov and
+     * far scrolls), scrolling never changes the active day, and only a tapped date, the month picker or Hari Ini does.
+     */
+    @Test
+    fun dateStripMonthLabelFollowsScrollAcrossMonthsWithoutSelecting() {
+        try {
+            launch()
+            val start = LocalDate.of(2026, 12, 21)
+            instrumentation.runOnMainSync {
+                (activity as ComponentActivity).setContent {
+                    MaterialTheme {
+                        val dayState = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(start) }
+                        val day = dayState.value
+                        Column {
+                            androidx.compose.material3.Text("aktif=$day")
+                            DateSpinner(day, start, { dayState.value = it })
+                        }
+                    }
+                }
+            }
+            waitFor("Strip did not render") { findText("aktif=$start") != null && centeredStripDate() == start }
+            val r = bounds(waitForNode("Strip missing") { find { it.contentDescription?.toString() == "Pilih tanggal" } })
+            // 20%..80% of the strip, clear of the system back gesture at the screen edges.
+            val near = r.left + r.width() * .2f
+            val far = r.right - r.width() * .2f
+            val y = r.exactCenterY()
+            fun settle(where: String) {
+                automation.waitForIdle(400, 5_000)
+                waitFor("$where: label must match the centred date") {
+                    centeredStripDate()?.let { findText(monthYear(it)) } != null
+                }
+                assertTrue("$where: scrolling must not change the active day", findText("aktif=$start") != null)
+            }
+            fun scrollTo(month: LocalDate, forward: Boolean) {
+                repeat(25) {
+                    if (centeredStripDate()?.let { it.year == month.year && it.month == month.month } == true) return
+                    if (forward) swipe(far, y, near, y) else swipe(near, y, far, y)
+                    settle("Towards ${monthYear(month)}")
+                }
+                throw AssertionError("Strip never reached ${monthYear(month)}, centred on ${centeredStripDate()}")
+            }
+            settle("Initial")
+            assertTrue(findText("Desember 2026") != null)
+            scrollTo(LocalDate.of(2027, 1, 1), forward = true)
+            assertTrue("Des -> Jan must show the new year", findText("Januari 2027") != null && findText("Desember 2026") == null)
+            scrollTo(LocalDate.of(2026, 12, 1), forward = false)
+            scrollTo(LocalDate.of(2026, 11, 1), forward = false)
+            assertTrue(findText("November 2026") != null)
+            // Hari Ini recentres even though the active day never changed.
+            assertTrue(clickText("Hari Ini"))
+            waitFor("Hari Ini must recentre the strip and its label") { centeredStripDate() == start && findText("Desember 2026") != null }
+            scrollTo(LocalDate.of(2027, 2, 1), forward = true)
+
+            val target = requireNotNull(stripDates().filter { (_, b) -> b.left >= r.left && b.right <= r.right }
+                .filter { (date, _) -> date.month == java.time.Month.FEBRUARY }
+                .maxByOrNull { (_, b) -> kotlin.math.abs(b.centerX() - r.centerX()) }) { "No February date to tap" }
+            tap(target.second.exactCenterX(), target.second.exactCenterY())
+            waitFor("Tapping ${target.first} must select exactly it and keep the label in step") {
+                findText("aktif=${target.first}") != null && centeredStripDate() == target.first && findText(monthYear(target.first)) != null
+            }
+
+            // The picker opens on the browsed month and lands strip, label and active day on the chosen one.
+            assertTrue(clickText(monthYear(target.first)))
+            waitFor("Month picker did not open") { findText("Pilih bulan") != null && findText("2027") != null }
+            val expected = LocalDate.of(2027, 9, target.first.dayOfMonth)
+            assertTrue(clickText("Sep"))
+            waitFor("Picker must land on $expected") {
+                findText("Pilih bulan") == null && findText("aktif=$expected") != null && centeredStripDate() == expected && findText("September 2027") != null
+            }
+            assertTrue(clickText("Hari Ini"))
+            waitFor("Hari Ini must return to $start") {
+                findText("aktif=$start") != null && centeredStripDate() == start && findText("Desember 2026") != null
+            }
+        } finally {
+            finish()
+        }
+    }
+
+    /** Every visible strip cell as its date and screen bounds. */
+    private fun stripDates(): List<Pair<LocalDate, Rect>> {
+        val format = DateTimeFormatter.ofLocalizedDate(java.time.format.FormatStyle.FULL).withLocale(Indonesian)
+        return scheduleDates().mapNotNull { node ->
+            val text = node.contentDescription.toString().removeSuffix(", hari ini")
+            runCatching { LocalDate.parse(text, format) }.getOrNull()?.let { it to bounds(node) }
+        }
+    }
+
+    private fun centeredStripDate(): LocalDate? {
+        val centre = context.resources.displayMetrics.widthPixels / 2
+        return stripDates().minByOrNull { (_, b) -> kotlin.math.abs(b.centerX() - centre) }?.first
+    }
+
+    private fun monthYear(date: LocalDate) = DateTimeFormatter.ofPattern("MMMM yyyy", Indonesian).format(date)
+
     private fun setText(label: String, value: String) {
         waitFor("Text field $label missing") {
             val field = find { (it.contentDescription?.toString() == label || hasText(it, label)) && it.isEditable }

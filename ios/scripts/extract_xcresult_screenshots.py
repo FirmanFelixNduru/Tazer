@@ -11,6 +11,7 @@ from pathlib import Path
 
 EXPECTED_PREFIXES = (
     "light_today",
+    "light_strip_browse",
     "light_raise_step1",
     "light_raise_step2",
     "light_tasks",
@@ -21,6 +22,7 @@ EXPECTED_PREFIXES = (
     "light_review",
     "light_calendar_integration",
     "dark_today",
+    "dark_strip_browse",
     "dark_raise_step1",
     "dark_raise_step2",
     "dark_tasks",

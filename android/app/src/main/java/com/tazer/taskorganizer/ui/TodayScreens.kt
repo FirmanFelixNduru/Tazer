@@ -94,6 +94,12 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
 private val TodayTitleFormat = DateTimeFormatter.ofPattern("EEEE, d MMMM", Indonesian)
+private val TodayTitleYearFormat = DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy", Indonesian)
+
+/** v2.2.3: the strip's month label no longer names the active day's year, so the title does outside this year. */
+internal fun todayTitle(day: LocalDate, today: LocalDate): String =
+    (if (day.year == today.year) TodayTitleFormat else TodayTitleYearFormat).format(day).replaceFirstChar(Char::uppercase)
+
 private val shortDayNames = listOf("Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min")
 
 private data class DayRow(
@@ -205,7 +211,7 @@ internal fun TodayScreen(
         item {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(TodayTitleFormat.format(day).replaceFirstChar(Char::uppercase), style = MaterialTheme.typography.titleMedium,
+                    Text(todayTitle(day, today), style = MaterialTheme.typography.titleMedium,
                         maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() })
                     DayCaption(state.planner.modeFor(day.toEpochDay()), rows.size, buffer) { dayControls = true }
                 }

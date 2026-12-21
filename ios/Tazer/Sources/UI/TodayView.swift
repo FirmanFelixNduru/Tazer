@@ -184,9 +184,10 @@ public struct TodayView: View {
                     // Date title + summary + Atur Ulang button
                     HStack(alignment: .center, spacing: 12) {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(formattedIndonesianDate(day))
+                            Text(todayTitle(day, today: today))
                                 .font(.headline.weight(.bold))
                                 .foregroundColor(neu.ink)
+                                .accessibilityIdentifier("today-title")
                             DayCaption(day: day, blocks: currentRows.count, buffer: buffer) { showDayControls = true }
                         }
                         Spacer()
@@ -214,13 +215,6 @@ public struct TodayView: View {
                             .font(.caption.weight(.medium))
                             .foregroundColor(neu.muted)
                         Spacer()
-                        if day != today {
-                            Button("Ke Hari Ini") {
-                                TzMotion.with(TzMotion.spatial) { appStore.selectedDay = today }
-                            }
-                            .font(.caption.weight(.semibold))
-                            .foregroundColor(neu.accent)
-                        }
                     }
 
                     if adjustments.light || adjustments.urgent != nil {
@@ -625,59 +619,171 @@ public struct TodayView: View {
 
 // MARK: - Hari Ini Subcomponents
 
+/// v2.2.3: the day whose cell is nearest the strip's viewport centre, or nil before the first layout. Display only.
+public func visibleCenterDay(centers: [Int64: CGFloat], viewportWidth: CGFloat) -> CivilDate? {
+    guard viewportWidth > 0 else { return nil }
+    let mid = viewportWidth / 2
+    return centers.min { (abs($0.value - mid), $0.key) < (abs($1.value - mid), $1.key) }.map { CivilDate(epochDay: $0.key) }
+}
+
+/// The strip's month label no longer names the active day's year, so the title does outside the current one.
+public func todayTitle(_ day: CivilDate, today: CivilDate) -> String {
+    day.year == today.year ? formattedIndonesianDate(day) : "\(formattedIndonesianDate(day)) \(day.year)"
+}
+
+private struct StripCentersKey: PreferenceKey {
+    static let defaultValue: [Int64: CGFloat] = [:]
+    static func reduce(value: inout [Int64: CGFloat], nextValue: () -> [Int64: CGFloat]) {
+        value.merge(nextValue()) { _, new in new }
+    }
+}
+
+/// Click-to-select strip (v2.2.2): scrolling only browses. Its month label follows the centred day (v2.2.3), and the
+/// active day changes only through a tapped date, Hari Ini or the Kalender tab, each of which recentres the strip.
 private struct DateSpinnerStrip: View {
     @Environment(\.neu) private var neu
     @Binding var selectedDay: CivilDate
     let today: CivilDate
     @Namespace private var pillSpace
+    /// Middle of the browsable range; it only moves when a day near or past the range's end is picked.
+    @State private var anchor: Int64
+    /// Month at the strip's centre while browsing; nil shows the active day's month.
+    @State private var visibleMonth: YearMonth?
+    @State private var viewportWidth: CGFloat = 0
+    /// False until the strip first sits on the active day, so the label never flashes the range's far end.
+    @State private var settled = false
 
     private static let dayShort = ["", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min"]
+    /// Ten years each way; the lazy stack only builds the visible cells.
+    private static let span: Int64 = 3_660
+
+    init(selectedDay: Binding<CivilDate>, today: CivilDate) {
+        _selectedDay = selectedDay
+        self.today = today
+        _anchor = State(initialValue: selectedDay.wrappedValue.epochDay)
+    }
 
     var body: some View {
-        let range = (-3...7).map { today.addingDays(Int64($0)) }
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                ForEach(range, id: \.epochDay) { d in
-                    let isSelected = d == selectedDay
-                    let isToday = d == today
-                    Button {
-                        if d != selectedDay { TzHaptics.soft() }
-                        TzMotion.with(TzMotion.spatial) { selectedDay = d }
-                    } label: {
-                        VStack(spacing: 3) {
-                            Text(Self.dayShort[d.isoDayOfWeek])
-                                .font(.caption2.weight(.semibold))
-                                .foregroundColor(isSelected ? neu.onFill.opacity(0.9) : neu.muted)
-                            Text("\(d.day)")
-                                .font(.subheadline.weight(.bold).monospacedDigit())
-                                .foregroundColor(isSelected ? neu.onFill : neu.ink)
-                        }
-                        .frame(width: 48, height: 56)
-                        .background(
-                            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                .fill(neu.surface)
-                        )
-                        .background(
-                            // v2.2.0: one pill glides to the chosen day.
-                            Group {
-                                if isSelected {
-                                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                        .fill(neu.fill)
-                                        .matchedGeometryEffect(id: "date-pill", in: pillSpace)
-                                }
-                            }
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                .stroke(isSelected ? neu.fill : (isToday ? neu.accent : neu.outline.opacity(0.45)), lineWidth: isToday && !isSelected ? 1.5 : 1)
-                        )
+        ScrollViewReader { proxy in
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 8) {
+                    Text(formattedMonthYear(visibleMonth ?? YearMonth(date: selectedDay)))
+                        .font(.subheadline.weight(.bold))
+                        .foregroundColor(neu.ink)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                        .animation(nil, value: visibleMonth)
+                        .accessibilityIdentifier("strip-month-label")
+                    Spacer(minLength: 8)
+                    NeuOutlineButton("Hari Ini") {
+                        if selectedDay == today { recentre(proxy, on: today) } else { selectedDay = today }
                     }
-                    .buttonStyle(TzPressStyle())
+                    .fixedSize()
+                    .accessibilityIdentifier("strip-today")
+                }
+                strip(proxy)
+            }
+            .onChange(of: selectedDay) { day in
+                if abs(day.epochDay - anchor) > Self.span - 60 {
+                    anchor = day.epochDay // Rebuilds the scroll view, which centres itself on appear.
+                    visibleMonth = nil
+                    settled = false
+                } else {
+                    recentre(proxy, on: day)
+                }
+            }
+        }
+    }
+
+    private func strip(_ proxy: ScrollViewProxy) -> some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            LazyHStack(spacing: 8) {
+                ForEach((anchor - Self.span)...(anchor + Self.span), id: \.self) { epoch in
+                    cell(CivilDate(epochDay: epoch))
+                        .background(GeometryReader { geo in
+                            Color.clear.preference(
+                                key: StripCentersKey.self,
+                                value: [epoch: geo.frame(in: .named("date-strip")).midX]
+                            )
+                        })
                 }
             }
             .padding(.vertical, 2)
             .tzAnimation(TzMotion.spatial, value: selectedDay)
         }
+        .frame(height: 60)
+        .coordinateSpace(name: "date-strip")
+        .background(GeometryReader { geo in
+            Color.clear
+                .onAppear { viewportWidth = geo.size.width }
+                .onChange(of: geo.size.width) { viewportWidth = $0 }
+        })
+        .onPreferenceChange(StripCentersKey.self) { showMonth(centers: $0) }
+        .onAppear { proxy.scrollTo(selectedDay.epochDay, anchor: .center) }
+        .id(anchor)
+    }
+
+    /// Display only: updates the label's month and never touches `selectedDay`.
+    private func showMonth(centers: [Int64: CGFloat]) {
+        if !settled {
+            guard centers[selectedDay.epochDay] != nil else { return }
+            settled = true
+        }
+        guard let day = visibleCenterDay(centers: centers, viewportWidth: viewportWidth) else { return }
+        let month = YearMonth(date: day)
+        if month != visibleMonth { visibleMonth = month }
+    }
+
+    /// Glides when the cell is close, jumps when it is far, so months in between never flash by.
+    private func recentre(_ proxy: ScrollViewProxy, on day: CivilDate) {
+        let shown = visibleMonth ?? YearMonth(date: day)
+        let near = abs(shown.atDay(15).epochDay - day.epochDay) <= 20
+        withAnimation(near ? TzMotion.animation(TzMotion.spatialSlow) : nil) {
+            proxy.scrollTo(day.epochDay, anchor: .center)
+        }
+    }
+
+    @ViewBuilder
+    private func cell(_ d: CivilDate) -> some View {
+        let isSelected = d == selectedDay
+        let isToday = d == today
+        Button {
+            if d != selectedDay { TzHaptics.soft() }
+            TzMotion.with(TzMotion.spatial) { selectedDay = d }
+        } label: {
+            VStack(spacing: 3) {
+                Text(Self.dayShort[d.isoDayOfWeek])
+                    .font(.caption2.weight(.semibold))
+                    .foregroundColor(isSelected ? neu.onFill.opacity(0.9) : neu.muted)
+                Text("\(d.day)")
+                    .font(.subheadline.weight(.bold).monospacedDigit())
+                    .foregroundColor(isSelected ? neu.onFill : neu.ink)
+            }
+            .frame(width: 48, height: 56)
+            .background(
+                // v2.2.0: one pill glides to the chosen day. It sits above the plain surface (v2.2.3), or the chosen
+                // day's light label would vanish on it.
+                Group {
+                    if isSelected {
+                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                            .fill(neu.fill)
+                            .matchedGeometryEffect(id: "date-pill", in: pillSpace)
+                    }
+                }
+            )
+            .background(
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .fill(neu.surface)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .stroke(isSelected ? neu.fill : (isToday ? neu.accent : neu.outline.opacity(0.45)), lineWidth: isToday && !isSelected ? 1.5 : 1)
+            )
+        }
+        .buttonStyle(TzPressStyle())
+        .accessibilityLabel("\(formattedIndonesianDate(d)) \(d.year)\(isToday ? ", hari ini" : "")")
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .accessibilityIdentifier("strip-day-\(d.epochDay)")
     }
 }
 

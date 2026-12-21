@@ -10,6 +10,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 EXPECTED = [
     ("light_today", "Light · Hari Ini"),
+    ("light_strip_browse", "Light · Strip digeser"),
     ("light_raise_step1", "Light · Naikkan (1/2)"),
     ("light_raise_step2", "Light · Konfirmasi (2/2)"),
     ("light_tasks", "Light · Tugas"),
@@ -20,6 +21,7 @@ EXPECTED = [
     ("light_review", "Light · Statistik + Refleksi"),
     ("light_calendar_integration", "Light · Integrasi Kalender"),
     ("dark_today", "Dark · Hari Ini"),
+    ("dark_strip_browse", "Dark · Strip digeser"),
     ("dark_raise_step1", "Dark · Naikkan (1/2)"),
     ("dark_raise_step2", "Dark · Konfirmasi (2/2)"),
     ("dark_tasks", "Dark · Tugas"),
