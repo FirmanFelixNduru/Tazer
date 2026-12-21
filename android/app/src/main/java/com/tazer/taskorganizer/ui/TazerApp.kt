@@ -395,21 +395,11 @@ private fun WorkspaceScreen(
                     }
                     1 -> {
                         val today = viewDay?.let(java.time.LocalDate::parse) ?: localDate(state.now, zone)
-                        // Day content slides the way the date strip moved (v2.2.0).
-                        AnimatedContent(
-                            targetState = today,
-                            transitionSpec = {
-                                val dir = if (targetState >= initialState) 1 else -1
-                                (slideInHorizontally(TzMotion.spatial(reducedMotion)) { it * dir / 6 } + fadeIn(TzMotion.effects(reducedMotion))) togetherWith
-                                    (slideOutHorizontally(TzMotion.spatial(reducedMotion)) { -it * dir / 6 } + fadeOut(TzMotion.effects(reducedMotion)))
-                            },
-                            label = "day-content",
-                        ) { shownDay ->
-                            TodayScreen(
-                                workspace, state, zone, shownDay,
-                                { viewDay = it.toString() }, model, model::openFocus, openRoutines, model.focus.focusSettings().preset,
-                            )
-                        }
+                        // v2.2.1: no cross-slide between days; the page stays put while the date changes.
+                        TodayScreen(
+                            workspace, state, zone, today,
+                            { viewDay = it.toString() }, model, model::openFocus, openRoutines, model.focus.focusSettings().preset,
+                        )
                     }
                     2 -> sectionState.SaveableStateProvider("calendar") {
                         CalendarScreen(workspace, state, zone, model, openEvents) { date -> viewDay = date.toString(); section = 1 }

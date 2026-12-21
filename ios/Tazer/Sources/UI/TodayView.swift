@@ -25,6 +25,7 @@ public struct TodayView: View {
     @Environment(\.neu) private var neu
 
     @State private var showAddMenu = false
+    @State private var stripFrame: CGRect = .zero
     @State private var showAddTask = false
     @State private var editingRoutine: RoutineItem? = nil
     @State private var showRoutineSheet = false
@@ -174,9 +175,6 @@ public struct TodayView: View {
         )
     }
 
-    @State private var lastEpoch: Int64? = nil
-    private var slideEdgeIsTrailing: Bool { (lastEpoch ?? day.epochDay) <= day.epochDay }
-
     public var body: some View {
         let currentRows = rows
         let prevEnds = previousMaxEnds(for: currentRows)
@@ -203,10 +201,11 @@ public struct TodayView: View {
 
                     // Horizontal Date Strip
                     DateSpinnerStrip(selectedDay: $appStore.selectedDay, today: today)
+                        .background(GeometryReader { g in Color.clear.preference(key: TodayStripFrameKey.self, value: g.frame(in: .named("todayViewport"))) })
 
                     DayStatusRail(day: day, today: today)
 
-                    // v2.2.0: the day's blocks slide in from the side the date strip moved toward.
+                    // v2.2.1: no day cross-slide; the page stays put while the date changes.
                     VStack(alignment: .leading, spacing: 12) {
                     // Focus Rhythm banner
                     HStack(spacing: 6) {
@@ -425,23 +424,23 @@ public struct TodayView: View {
                     }
                 
                     }
-                    .id(day.epochDay)
-                    .transition(.asymmetric(
-                        insertion: .offset(x: slideEdgeIsTrailing ? 36 : -36).combined(with: .opacity),
-                        removal: .opacity))
                 }
                 .padding(.horizontal, 18)
                 .padding(.top, 4)
                 .padding(.bottom, 150)
                 .tzAnimation(TzMotion.spatial, value: currentRows.map { "\($0.id)@\($0.start)" })
                 .tzAnimation(TzMotion.spatial, value: appStore.busyUndo != nil)
-                .tzAnimation(TzMotion.spatial, value: day.epochDay)
-                .onChange(of: day.epochDay) { newValue in lastEpoch = newValue }
+                // v2.2.1: switching day never animates the page; only reorders within the same day do.
+                .transaction(value: day.epochDay) { $0.animation = nil }
             }
+            .coordinateSpace(name: "todayViewport")
+            .onPreferenceChange(TodayStripFrameKey.self) { stripFrame = $0 }
             .gesture(
-                DragGesture(minimumDistance: 36, coordinateSpace: .local)
+                DragGesture(minimumDistance: 36, coordinateSpace: .named("todayViewport"))
                     .onEnded { value in
-                        if abs(value.translation.width) > abs(value.translation.height) * 1.4 {
+                        // v2.2.1: a swipe that starts on the date strip only scrolls the strip, never changes the day.
+                        if !stripFrame.insetBy(dx: -4, dy: -8).contains(value.startLocation),
+                           abs(value.translation.width) > abs(value.translation.height) * 1.4 {
                             TzMotion.with(TzMotion.spatial) {
                                 if value.translation.width < -40 {
                                     appStore.selectedDay = day.addingDays(1)
@@ -645,6 +644,11 @@ public struct TodayView: View {
 
 // MARK: - Hari Ini Subcomponents
 
+private struct TodayStripFrameKey: PreferenceKey {
+    static var defaultValue: CGRect = .zero
+    static func reduce(value: inout CGRect, nextValue: () -> CGRect) { value = nextValue() }
+}
+
 private struct DateSpinnerStrip: View {
     @Environment(\.neu) private var neu
     @Binding var selectedDay: CivilDate
@@ -696,6 +700,7 @@ private struct DateSpinnerStrip: View {
                 }
             }
             .padding(.vertical, 2)
+            .tzAnimation(TzMotion.spatial, value: selectedDay)
         }
     }
 }

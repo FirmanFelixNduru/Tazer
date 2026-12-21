@@ -239,7 +239,7 @@ jobs:
         run: |
           VERSION="${{ steps.ver.outputs.version }}"
           IPA="ios/build/Tazer-iOS-v${VERSION}.ipa"
-          printf 'Tazer iOS v%s: Lagi Sibuk + Kembalikan, langganan Google Calendar iCal gratis, Preset Hari, Refleksi Mingguan dengan saran kalibrasi, plus Cloud Sync Supabase aktif.\n' "$VERSION" > ios/build/source-notes.md
+          printf 'Tazer iOS v%s: Lagi Sibuk + Kembalikan, langganan Google Calendar iCal gratis, Preset Hari, Refleksi Mingguan dengan saran kalibrasi, plus Cloud Sync Supabase aktif. Perbaikan 2.2.1: tab Hari Ini tidak lagi berganti halaman saat pindah tanggal.\n' "$VERSION" > ios/build/source-notes.md
           python3 ios/scripts/generate_altstore_source.py generate \
             --ipa "$IPA" --version "$VERSION" --build "${{ steps.ver.outputs.build }}" --tag "ios-v${VERSION}" \
             --date "$(date -u +%Y-%m-%d)" --notes-file ios/build/source-notes.md \
