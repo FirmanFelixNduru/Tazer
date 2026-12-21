@@ -69,7 +69,11 @@ final class TazerScreenshotTests: XCTestCase {
         let label = element(app, "strip-month-label")
         let demoDay = element(app, "strip-day-20807")
         XCTAssertTrue(title.waitForExistence(timeout: 8))
-        XCTAssertTrue(demoDay.waitForExistence(timeout: 5), "The strip must start on the active day")
+        if !demoDay.waitForExistence(timeout: 5) {
+            saveScreenshot(named: "\(prefix)_strip_browse")
+            let shown = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'strip-day-'")).allElementsBoundByIndex.map(\.identifier)
+            XCTFail("The strip must start on the active day, shows \(shown.prefix(12))")
+        }
         XCTAssertEqual(title.label, "Minggu, 20 Desember")
         XCTAssertEqual(label.label, "Desember 2026")
 

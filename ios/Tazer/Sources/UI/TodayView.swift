@@ -719,17 +719,24 @@ private struct DateSpinnerStrip: View {
                 .onChange(of: geo.size.width) { viewportWidth = $0 }
         })
         .onPreferenceChange(StripCentersKey.self) { showMonth(centers: $0) }
-        .onAppear { proxy.scrollTo(selectedDay.epochDay, anchor: .center) }
+        .task {
+            // The first scrollTo can be dropped while the lazy cells have no layout yet, so repeat it until it lands.
+            for _ in 0..<20 where !settled {
+                proxy.scrollTo(selectedDay.epochDay, anchor: .center)
+                try? await Task.sleep(nanoseconds: 30_000_000)
+            }
+            settled = true
+        }
         .id(anchor)
     }
 
     /// Display only: updates the label's month and never touches `selectedDay`.
     private func showMonth(centers: [Int64: CGFloat]) {
+        guard let day = visibleCenterDay(centers: centers, viewportWidth: viewportWidth) else { return }
         if !settled {
-            guard centers[selectedDay.epochDay] != nil else { return }
+            guard day == selectedDay else { return }
             settled = true
         }
-        guard let day = visibleCenterDay(centers: centers, viewportWidth: viewportWidth) else { return }
         let month = YearMonth(date: day)
         if month != visibleMonth { visibleMonth = month }
     }
