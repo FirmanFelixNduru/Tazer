@@ -720,14 +720,14 @@ private struct DateSpinnerStrip: View {
         })
         .onPreferenceChange(StripCentersKey.self) { showMonth(centers: $0) }
         .task {
-            // The first scrollTo can be dropped while the lazy cells have no layout yet, so repeat it until it lands.
+            // A lazy stack may ignore scrollTo before its first layout (CI only covers the newest iOS), so make sure it lands.
             for _ in 0..<20 where !settled {
                 proxy.scrollTo(selectedDay.epochDay, anchor: .center)
                 try? await Task.sleep(nanoseconds: 30_000_000)
             }
             settled = true
         }
-        .id(anchor)
+        .id("strip-\(anchor)") // Never a bare epoch day: scrollTo would match the scroll view instead of a cell.
     }
 
     /// Display only: updates the label's month and never touches `selectedDay`.
