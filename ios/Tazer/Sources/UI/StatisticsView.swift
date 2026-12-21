@@ -74,9 +74,13 @@ public struct StatisticsView: View {
                                         .font(.caption2.monospacedDigit())
                                         .foregroundColor(neu.muted)
                                         .frame(height: 14)
-                                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                        .fill(pt.minutes > 0 ? neu.fill : neu.recessed)
-                                        .frame(height: max(10, ratio * 110))
+                                    // v2.2.0: bars grow from the baseline, staggered 14 ms, once per visit or week change.
+                                    TzGrowing(index: Int(pt.day.isoDayOfWeek) - 1, trigger: stats.daily.map(\.minutes)) { grown in
+                                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                            .fill(pt.minutes > 0 ? neu.fill : neu.recessed)
+                                            .frame(height: max(10, ratio * 110))
+                                            .scaleEffect(y: grown ? 1 : 0.001, anchor: .bottom)
+                                    }
                                     Text(shortDays[pt.day.isoDayOfWeek])
                                         .font(.caption2.weight(.semibold))
                                         .foregroundColor(neu.muted)
@@ -151,16 +155,23 @@ public struct StatisticsView: View {
                 Text("Jam fokus: \(focusMinutes / 60) j \(focusMinutes % 60) m dari target \(targetMinutes / 60) j")
                     .font(.subheadline.weight(.semibold))
                     .foregroundColor(neu.ink)
-                GeometryReader { proxy in
-                    ZStack(alignment: .leading) {
-                        Capsule().fill(neu.recessed)
-                        Capsule().fill(neu.accent)
-                            .frame(width: proxy.size.width * CGFloat(review.progressPercent) / 100)
+                TzGrowing(trigger: review.progressPercent) { grown in
+                    VStack(alignment: .leading, spacing: 8) {
+                        GeometryReader { proxy in
+                            ZStack(alignment: .leading) {
+                                Capsule().fill(neu.recessed)
+                                Capsule().fill(neu.accent)
+                                    .frame(width: grown ? proxy.size.width * CGFloat(review.progressPercent) / 100 : 0)
+                            }
+                        }
+                        .frame(height: 8)
+                        .accessibilityHidden(true)
+                        Text("\(grown ? review.progressPercent : 0)% tercapai")
+                            .font(.caption)
+                            .foregroundColor(neu.muted)
+                            .contentTransition(.numericText())
                     }
                 }
-                .frame(height: 8)
-                .accessibilityHidden(true)
-                Text("\(review.progressPercent)% tercapai").font(.caption).foregroundColor(neu.muted)
                 Text("\(review.completedTasks) tugas · \(review.completedRoutines) rutinitas selesai")
                     .font(.caption.weight(.semibold))
                     .foregroundColor(neu.ink)

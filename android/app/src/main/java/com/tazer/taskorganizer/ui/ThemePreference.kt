@@ -79,6 +79,11 @@ internal class ThemePreference(context: Context) {
     fun readAccent(): TazerAccent = TazerAccent.fromName(preferences.getString("accent", null))
 
     fun saveAccent(accent: TazerAccent) = preferences.edit().putString("accent", accent.name).apply()
+
+    /** Haptics default to on (v2.2.0); only an explicit opt-out is stored. */
+    fun readHaptics(): Boolean = preferences.getBoolean("haptics", true)
+
+    fun saveHaptics(enabled: Boolean) = preferences.edit().putBoolean("haptics", enabled).apply()
 }
 
 @Composable

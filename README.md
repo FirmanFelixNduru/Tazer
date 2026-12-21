@@ -20,6 +20,11 @@ Tazer iOS (SwiftUI, iOS 16+) dibagikan sebagai `.ipa` tanpa tanda tangan lewat [
 
 Tanpa SideStore/AltStore: unduh `Tazer-iOS-v2.0.4.ipa`, cocokkan SHA-256 dengan `SHA256SUMS.txt`, lalu pasang lewat Sideloadly atau `+` di aplikasi. Berkas sumber (`docs/altstore-source.json`) dibuat otomatis oleh CI saat tag `ios-v*` terbit. Detail: [arsitektur iOS](docs/IOS_ARCHITECTURE.md).
 
+## Baru di v2.2.0 (Android dan iOS)
+
+- **Sistem animasi "Tactile Neumorphic Spring"**: tekan taktil dengan haptic, timeline yang bergeser halus (Naikkan jadwal, Lagi Sibuk, Kembalikan), pil tab dan tanggal yang meluncur, centang yang tergambar, angka timer bergulir dengan cincin progres, dan batang Statistik yang tumbuh.
+- **Reduced Motion** sistem dihormati penuh dan **Haptic** bisa dimatikan di Pengaturan > Tampilan. Semua animasi native (tanpa pustaka tambahan).
+
 ## Baru di v2.1.0 (Android dan iOS)
 
 - **Lagi Sibuk / Jadwal Molor**: `+15/+30/+60 mnt` atau sisa hari ini dari Hari Ini dan Focus Timer; Jadwal Tetap dan Acara tidak bergeser; tombol Kembalikan.

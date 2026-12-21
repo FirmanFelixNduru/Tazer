@@ -74,20 +74,30 @@ import java.util.Date
 /** v2.1.1 status rail on Hari Ini: appears only while a Lagi Sibuk shift can be undone; replaces the v2.1.0 chip strip. */
 @Composable
 internal fun DayStatusRail(state: TazerState, day: LocalDate, today: LocalDate, model: TazerViewModel) {
-    val undo = state.busyUndo
-    if (undo == null || day != today || undo.epochDay != today.toEpochDay()) return
+    val undo = state.busyUndo?.takeIf { day == today && it.epochDay == today.toEpochDay() }
     val neu = neu()
-    Row(
-        Modifier.fillMaxWidth().padding(top = 8.dp).neumorphicInset(neu, 14.dp).padding(start = 14.dp, end = 4.dp)
-            .heightIn(min = 48.dp).semantics(mergeDescendants = false) { },
-        verticalAlignment = Alignment.CenterVertically,
+    val reduced = tzReduced()
+    // Keep the last undo while the rail animates out, so its text does not blank before it collapses.
+    val held = remember { arrayOfNulls<BusyUndo>(1) }
+    if (undo != null) held[0] = undo
+    androidx.compose.animation.AnimatedVisibility(
+        visible = undo != null,
+        enter = androidx.compose.animation.expandVertically(TzMotion.spatial(reduced)) + androidx.compose.animation.fadeIn(TzMotion.effects(reduced)),
+        exit = androidx.compose.animation.shrinkVertically(TzMotion.spatial(reduced)) + androidx.compose.animation.fadeOut(TzMotion.effects(reduced)),
     ) {
-        Text(
-            if (undo.moved > 0) "Jadwal digeser · ${undo.moved} rutinitas pindah ke besok" else "Jadwal fleksibel digeser",
-            Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        TextButton(onClick = model::undoBusy, enabled = !state.busy, modifier = Modifier.heightIn(min = 48.dp)
-            .semantics { contentDescription = "Kembalikan jadwal sebelum Lagi Sibuk" }) { Text("Kembalikan", color = neu.accent) }
+        val shown = undo ?: held[0] ?: return@AnimatedVisibility
+        Row(
+            Modifier.fillMaxWidth().padding(top = 8.dp).neumorphicInset(neu, 14.dp).padding(start = 14.dp, end = 4.dp)
+                .heightIn(min = 48.dp).semantics(mergeDescendants = false) { },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                if (shown.moved > 0) "Jadwal digeser · ${shown.moved} rutinitas pindah ke besok" else "Jadwal fleksibel digeser",
+                Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            TextButton(onClick = model::undoBusy, enabled = !state.busy, modifier = Modifier.heightIn(min = 48.dp)
+                .semantics { contentDescription = "Kembalikan jadwal sebelum Lagi Sibuk" }) { Text("Kembalikan", color = neu.accent) }
+        }
     }
 }
 

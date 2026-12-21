@@ -137,7 +137,7 @@ private fun FilterButton(count: Int, onClick: () -> Unit) {
     val on = count > 0
     val ink = if (on) neu.onFill else neu.ink
     Row(
-        Modifier.heightIn(min = 44.dp).neumorphicRaised(neu, 22.dp, 3.dp, if (on) neu.fill else neu.surface)
+        Modifier.heightIn(min = 44.dp).tzRaised(neu, 22.dp, 3.dp, if (on) neu.fill else neu.surface)
             .background(if (on) neu.fill else neu.surface, shape).border(1.dp, if (on) neu.fill else neu.outline, shape)
             .clip(shape).clickable(role = Role.Button, onClick = onClick)
             .semantics { if (on) contentDescription = "Filter, $count aktif" }

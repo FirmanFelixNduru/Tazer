@@ -44,6 +44,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.animation.core.Animatable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.graphics.graphicsLayer
+import kotlinx.coroutines.flow.collectLatest
 import kotlin.math.min
 
 /**
@@ -106,22 +113,49 @@ internal fun neu(): Neu = Neu.of(LocalTazerDark.current, LocalTazerAccent.curren
  * Extruded surface: a light shadow to the top-left and a cool dark one to the bottom-right, drawn with the
  * platform shadow layer. Below API 28 the shadows are skipped and the flat fill plus border stays readable.
  */
-internal fun Modifier.neumorphicRaised(neu: Neu, radius: Dp, depth: Dp = 5.dp, fill: Color = neu.surface) = drawWithCache {
+internal fun Modifier.neumorphicRaised(
+    neu: Neu, radius: Dp, depth: Dp = 5.dp, fill: Color = neu.surface, press: () -> Float = { 0f },
+) = drawWithCache {
     val r = min(radius.toPx(), size.minDimension / 2)
     val d = depth.toPx()
     val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = fill.toArgb() }
-    val light = neu.highlight.toArgb()
-    val dark = neu.shade.toArgb()
     onDrawBehind {
+        // Pressed look (v2.2.0): fade and pull in the shadow offsets; the blur radius stays constant per layout.
+        val f = TzMotion.shadowFactor(press())
+        val light = neu.highlight.copy(alpha = neu.highlight.alpha * f).toArgb()
+        val dark = neu.shade.copy(alpha = neu.shade.alpha * f).toArgb()
         drawIntoCanvas { canvas ->
             val native = canvas.nativeCanvas
-            paint.setShadowLayer(d * 1.8f, -d * .8f, -d * .8f, light)
+            paint.setShadowLayer(d * 1.8f, -d * .8f * f, -d * .8f * f, light)
             native.drawRoundRect(0f, 0f, size.width, size.height, r, r, paint)
-            paint.setShadowLayer(d * 2.2f, d, d, dark)
+            paint.setShadowLayer(d * 2.2f, d * f, d * f, dark)
             native.drawRoundRect(0f, 0f, size.width, size.height, r, r, paint)
             paint.clearShadowLayer()
         }
     }
+}
+
+/**
+ * Tactile raised surface (profile A): the same extruded look, plus a press that scales to 0.97, pulls the
+ * shadows in and plays a light haptic tick. Observation is non-consuming, so clickable and ripple keep working.
+ */
+@Composable
+internal fun Modifier.tzRaised(
+    neu: Neu, radius: Dp, depth: Dp = 5.dp, fill: Color = neu.surface, enabled: Boolean = true,
+): Modifier {
+    val reduced = tzReduced()
+    val haptics = rememberTzHaptics()
+    val pressed = remember { mutableStateOf(false) }
+    val progress = remember { Animatable(0f) }
+    LaunchedEffect(reduced) {
+        snapshotFlow { pressed.value }.collectLatest { down -> progress.animateTo(if (down) 1f else 0f, TzMotion.press(reduced)) }
+    }
+    return graphicsLayer {
+        val s = TzMotion.pressScale(progress.value, reduced)
+        scaleX = s
+        scaleY = s
+    }.tzPressTracker(enabled, { pressed.value = it }, haptics::tick)
+        .neumorphicRaised(neu, radius, depth, fill) { progress.value }
 }
 
 /** Recessed track or field: the fill with a dark inner shadow on the top-left edge and a light one bottom-right. */
@@ -167,7 +201,7 @@ internal fun NeuCard(
     if (onClick == null) {
         Surface(modifier.neumorphicRaised(neu, radius, fill = color), shape = shape, color = color, border = stroke, content = content)
     } else {
-        Surface(onClick, modifier.neumorphicRaised(neu, radius, fill = color), shape = shape, color = color, border = stroke, content = content)
+        Surface(onClick, modifier.tzRaised(neu, radius, fill = color), shape = shape, color = color, border = stroke, content = content)
     }
 }
 
@@ -176,7 +210,7 @@ internal fun NeuCard(
 internal fun NeuAccentSquircle(modifier: Modifier = Modifier, size: Dp = 56.dp, content: @Composable BoxScope.() -> Unit) {
     val neu = neu()
     Box(
-        modifier.size(size).neumorphicRaised(neu, size * .32f, fill = neu.fill)
+        modifier.size(size).tzRaised(neu, size * .32f, fill = neu.fill)
             .background(neu.fill, RoundedCornerShape(size * .32f)),
         contentAlignment = Alignment.Center, content = content,
     )
@@ -218,7 +252,7 @@ internal fun NeuIconAction(glyph: TazerGlyph, description: String, enabled: Bool
     val neu = neu()
     Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
         Box(
-            Modifier.size(40.dp).neumorphicRaised(neu, 20.dp, 3.dp).background(neu.surface, CircleShape)
+            Modifier.size(40.dp).tzRaised(neu, 20.dp, 3.dp, enabled = enabled).background(neu.surface, CircleShape)
                 .border(1.dp, neu.outline, CircleShape).clip(CircleShape)
                 .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
                 .semantics { contentDescription = description }.alpha(if (enabled) 1f else .45f),
@@ -237,7 +271,7 @@ internal fun PrimaryButton(
     val neu = neu()
     Button(
         onClick = onClick,
-        modifier = modifier.then(if (enabled) Modifier.neumorphicRaised(neu, 28.dp, 3.dp, neu.fill) else Modifier),
+        modifier = modifier.then(if (enabled) Modifier.tzRaised(neu, 28.dp, 3.dp, neu.fill) else Modifier),
         enabled = enabled,
         colors = ButtonDefaults.buttonColors(containerColor = neu.fill, contentColor = neu.onFill),
         contentPadding = contentPadding,
@@ -251,7 +285,7 @@ internal fun NeuFillIconButton(glyph: TazerGlyph, description: String, modifier:
     val neu = neu()
     val shape = RoundedCornerShape(16.dp)
     Box(
-        modifier.size(48.dp).neumorphicRaised(neu, 16.dp, 3.dp, neu.fill).background(neu.fill, shape).clip(shape)
+        modifier.size(48.dp).tzRaised(neu, 16.dp, 3.dp, neu.fill).background(neu.fill, shape).clip(shape)
             .clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
     ) { CompositionLocalProvider(LocalContentColor provides neu.onFill) { TazerIcon(glyph) } }

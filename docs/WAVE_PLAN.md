@@ -130,6 +130,12 @@ Tempel awalan itu sebelum instruksi peran. Lead memakai model yang ditetapkan pa
 2. Bukti: tes backend, JVM Android (`V210Test` dengan tes jendela minggu historis), XCTest `V210Tests`, XCUITest Light dan Dark, lint debug/release 0 error, secret scan git/APK/IPA, instrumented `ReleaseUiTest` di HP `f27c063e` (paket `.debug` dan `.debug.test` dihapus setelahnya), dan upgrade in-place `v2.1.0 → v2.1.1` lewat `adb install -r`.
 3. Android dirilis sebagai `v2.1.1` (`releases/latest`); iOS sebagai pre-release `ios-v2.1.1`. `altstore-source.json` terbarui otomatis ke `2.1.1`.
 
+## Gate rilis 2.2.0 (Android `versionCode = 23` dan iOS `ios-v2.2.0`)
+
+1. Sistem animasi profil A "Tactile Neumorphic Spring" dengan paritas Android dan iOS, tanpa perubahan Room, backend, scheduler, atau `tazer-db`: tekan taktil + haptic, timeline/rail/date strip/sheet 2 langkah, centang dan Focus Timer, pil tab dan Statistik, Reduced Motion, dan saklar Haptic ([UI](UI_NEUMORPHIC_SPEC.md#motion-v220--profil-a-tactile-neumorphic-spring)). W0 fondasi (`Motion.kt`/`Motion.swift`), W1 Hari Ini, W2 Tugas dan Fokus, W3 Navigasi dan Statistik, W4 verifikasi dan rilis.
+2. Bukti: tes backend, JVM Android (`MotionTest`), XCTest `MotionTests`, XCUITest Light, Dark, dan Reduce Motion, lint debug/release 0 error, secret scan git/APK/IPA, instrumented `ReleaseUiTest` di HP `f27c063e` (paket `.debug` dan `.debug.test` dihapus setelahnya), `dumpsys gfxinfo` janky frames < 5%, uji Reduced Motion (`animator_duration_scale` 0 lalu dipulihkan ke 1.0), dan upgrade in-place `v2.1.1 → v2.2.0` lewat `adb install -r`.
+3. Android dirilis sebagai `v2.2.0` (`releases/latest`); iOS sebagai pre-release `ios-v2.2.0`. `altstore-source.json` terbarui otomatis ke `2.2.0`.
+
 ## Template handoff
 
 1. **Wave [N] — Langkah [X] dari [Y] (~[Z] menit).** [Aksi atau hasil inti, model dan effort aktual.]

@@ -12,6 +12,17 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.platform.LocalLayoutDirection
 import android.content.Intent
@@ -156,6 +167,8 @@ fun TazerApp(
     val themePreference = remember(context) { ThemePreference(context.applicationContext) }
     var theme by remember(themePreference) { mutableStateOf(themePreference.read()) }
     var accent by remember(themePreference) { mutableStateOf(themePreference.readAccent()) }
+    val motionSettings = remember(themePreference) { TzMotionSettings(themePreference) }
+    val reducedMotion = rememberReducedMotion()
     val dark = theme.isDark()
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(state.message) {
@@ -166,7 +179,8 @@ fun TazerApp(
     ThemeSystemBars(dark)
     MaterialTheme(colorScheme = remember(dark, accent) { tazerColorScheme(dark, accent) }) {
         val coursePalette = remember(state.courseColors, dark) { CoursePalette(state.courseColors, dark) }
-        CompositionLocalProvider(LocalTazerDark provides dark, LocalTazerAccent provides accent, LocalCoursePalette provides coursePalette) {
+        CompositionLocalProvider(LocalTazerDark provides dark, LocalTazerAccent provides accent, LocalCoursePalette provides coursePalette,
+            LocalTzReducedMotion provides reducedMotion, LocalTzMotionSettings provides motionSettings) {
         val workspace = state.data
         when {
             state.recovery || state.uid == null -> Box(Modifier.fillMaxSize().neuCanvas(neu())) {
@@ -222,6 +236,7 @@ private fun WorkspaceScreen(
     var pageEventId by rememberSaveable(state.uid) { mutableStateOf<String?>(null) }
     val sectionState = rememberSaveableStateHolder()
     val zone = ZoneId.of(workspace.profile.zoneId)
+    val reducedMotion = tzReduced()
     val focusTarget = state.focusTarget
     val inFocus = focusTarget != null
     val focusedSession = workspace.sessions.firstOrNull { it.id == focusTarget?.id }
@@ -291,13 +306,26 @@ private fun WorkspaceScreen(
                 }
                 // Floating raised bar; the active tab is an accent pill so state never relies on shadow alone.
                 val neu = neu()
+                val pillPosition = remember { androidx.compose.animation.core.Animatable(TabOrder.indexOf(section).coerceAtLeast(0).toFloat()) }
+                val haptics = rememberTzHaptics()
+                LaunchedEffect(section, reducedMotion) {
+                    val target = TabOrder.indexOf(section)
+                    if (target >= 0) pillPosition.animateTo(target.toFloat(), TzMotion.spatial(reducedMotion))
+                }
                 NavigationBar(
                     modifier = Modifier.navigationBarsPadding().widthIn(max = 720.dp)
                         .padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 10.dp)
                         .neumorphicRaised(neu, 30.dp, fill = neu.surface)
                         .border(1.dp, neu.outline.copy(alpha = .35f), RoundedCornerShape(30.dp))
                         // Inner inset so the first and last tab pills never touch the bar's rounded edge.
-                        .padding(horizontal = 10.dp),
+                        .padding(horizontal = 10.dp)
+                        // v2.2.0: one floating pill glides between the four tabs on the spatial spring.
+                        .drawBehind {
+                            val slot = size.width / TabOrder.size
+                            val pillWidth = 64.dp.toPx()
+                            val x = slot * pillPosition.value + (slot - pillWidth) / 2f
+                            drawRoundRect(neu.fill, Offset(x, 12.dp.toPx()), Size(pillWidth, 32.dp.toPx()), CornerRadius(16.dp.toPx()))
+                        },
                     containerColor = Color.Transparent,
                     tonalElevation = 0.dp,
                     windowInsets = WindowInsets(0, 0, 0, 0),
@@ -305,11 +333,11 @@ private fun WorkspaceScreen(
                     TabOrder.forEach { index ->
                         NavigationBarItem(
                             selected = section == index,
-                            onClick = { section = index; addMenu = false },
+                            onClick = { if (section != index) haptics.soft(); section = index; addMenu = false },
                             icon = { TazerIcon(SectionGlyphs[index]) },
                             label = { Text(Sections[index], maxLines = 1, overflow = TextOverflow.Ellipsis) },
                             colors = NavigationBarItemDefaults.colors(
-                                indicatorColor = neu.fill, selectedIconColor = neu.onFill,
+                                indicatorColor = Color.Transparent, selectedIconColor = neu.onFill,
                                 selectedTextColor = neu.accent, unselectedIconColor = neu.muted, unselectedTextColor = neu.muted,
                             ),
                         )
@@ -353,14 +381,36 @@ private fun WorkspaceScreen(
                     }
                 } else if (editing) {
                     TaskEditor(editedTask, zone, state.subscription?.tier, state.busy, model, categorySuggestions(state, workspace), closeEditor)
-                } else when (section) {
+                } else AnimatedContent(
+                    targetState = section,
+                    transitionSpec = {
+                        // Fade-through between tabs: a short out, then the new tab rises 8 dp while it fades in.
+                        (fadeIn(TzMotion.effects(reducedMotion)) + slideInVertically(TzMotion.spatial(reducedMotion)) { if (reducedMotion) 0 else it / 40 }) togetherWith
+                            fadeOut(if (reducedMotion) snap() else tween(90)) using SizeTransform(clip = false) { _, _ -> snap() }
+                    },
+                    label = "tab-content",
+                ) { target -> when (target) {
                     0 -> TasksScreen(workspace, state, zone, archivedTab, { archivedTab = it }, model) {
                         taskEditorId = it.id
                     }
-                    1 -> TodayScreen(
-                        workspace, state, zone, viewDay?.let(java.time.LocalDate::parse) ?: localDate(state.now, zone),
-                        { viewDay = it.toString() }, model, model::openFocus, openRoutines, model.focus.focusSettings().preset,
-                    )
+                    1 -> {
+                        val today = viewDay?.let(java.time.LocalDate::parse) ?: localDate(state.now, zone)
+                        // Day content slides the way the date strip moved (v2.2.0).
+                        AnimatedContent(
+                            targetState = today,
+                            transitionSpec = {
+                                val dir = if (targetState >= initialState) 1 else -1
+                                (slideInHorizontally(TzMotion.spatial(reducedMotion)) { it * dir / 6 } + fadeIn(TzMotion.effects(reducedMotion))) togetherWith
+                                    (slideOutHorizontally(TzMotion.spatial(reducedMotion)) { -it * dir / 6 } + fadeOut(TzMotion.effects(reducedMotion)))
+                            },
+                            label = "day-content",
+                        ) { shownDay ->
+                            TodayScreen(
+                                workspace, state, zone, shownDay,
+                                { viewDay = it.toString() }, model, model::openFocus, openRoutines, model.focus.focusSettings().preset,
+                            )
+                        }
+                    }
                     2 -> sectionState.SaveableStateProvider("calendar") {
                         CalendarScreen(workspace, state, zone, model, openEvents) { date -> viewDay = date.toString(); section = 1 }
                     }
@@ -368,7 +418,7 @@ private fun WorkspaceScreen(
                         permissionDialog = true
                     }
                     4 -> sectionState.SaveableStateProvider("statistics") { StatisticsScreen(workspace, state, zone, model) }
-                }
+                } }
             }
         }
     }
@@ -420,7 +470,7 @@ internal fun TimerIconButton(label: String, onClick: () -> Unit) {
     val neu = neu()
     OutlinedIconButton(
         onClick = onClick,
-        modifier = Modifier.size(48.dp).neumorphicRaised(neu, 24.dp),
+        modifier = Modifier.size(48.dp).tzRaised(neu, 24.dp),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
     ) { TazerIcon(TazerGlyph.Timer, label) }
 }
@@ -729,7 +779,7 @@ internal fun AddFab(
     expanded: Boolean, options: List<AddOption>, enabled: Boolean, description: String, toggle: () -> Unit, close: () -> Unit,
 ) {
     val neu = neu()
-    val rotation by animateFloatAsState(if (expanded) 45f else 0f, label = "fab-rotation")
+    val rotation by animateFloatAsState(if (expanded) 45f else 0f, TzMotion.spatial(tzReduced()), label = "fab-rotation")
     Column(Modifier.semantics { testTagsAsResourceId = true }, horizontalAlignment = Alignment.End,
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
         // One raised menu card that pops up above the +, headed TAMBAH JADWAL (v2.0.1).

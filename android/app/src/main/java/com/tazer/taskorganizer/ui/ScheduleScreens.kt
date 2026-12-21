@@ -2,8 +2,11 @@ package com.tazer.taskorganizer.ui
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.HorizontalDivider
@@ -170,16 +173,22 @@ internal fun DateSpinner(day: LocalDate, today: LocalDate, selectDay: (LocalDate
                 items(dayCount, key = { startEpoch + it }) { index ->
                     val date = LocalDate.ofEpochDay(startEpoch + index)
                     val isSelected = date == day
+                    val reduced = tzReduced()
+                    // v2.2.0 pill glide: the fill and label colour ease between cells and the chosen one springs up a touch.
+                    val fillColor by animateColorAsState(if (isSelected) colors.primary else Color.Transparent, TzMotion.effects(reduced), label = "date-fill")
+                    val inkColor by animateColorAsState(if (isSelected) colors.onPrimary else colors.onSurface, TzMotion.effects(reduced), label = "date-ink")
+                    val pop by animateFloatAsState(if (isSelected) 1.06f else 1f, TzMotion.spatial(reduced), label = "date-pop")
                     Surface(
-                        modifier = Modifier.width(cellWidth).heightIn(min = 48.dp).testTag("schedule-date-$date")
+                        modifier = Modifier.graphicsLayer { scaleX = pop; scaleY = pop }
+                            .width(cellWidth).heightIn(min = 48.dp).testTag("schedule-date-$date")
                             .selectable(selected = isSelected, role = Role.Button, onClick = { navigateTo(date) })
                             .semantics {
                                 contentDescription = SpinnerDateFormat.format(date) + if (date == today) ", hari ini" else ""
                             },
                         shape = RoundedCornerShape(14.dp),
                         border = if (isSelected) null else BorderStroke(1.dp, colors.outline),
-                        color = if (isSelected) colors.primary else Color.Transparent,
-                        contentColor = if (isSelected) colors.onPrimary else colors.onSurface,
+                        color = fillColor,
+                        contentColor = inkColor,
                     ) {
                         Column(
                             Modifier.clearAndSetSemantics { }.padding(vertical = 10.dp),
@@ -227,6 +236,7 @@ internal fun SettingsScreen(
             SettingsGroup(TazerGlyph.Palette, "Tampilan & Personalisasi",
                 "${theme.label} · Aksen ${accent.label} · Profil ${kind.label}", appearance, { appearance = !appearance }) {
                 ThemeSetting(theme, setTheme, accent, setAccent, compact = true)
+                HapticSetting()
                 Text("Profil penggunaan", style = MaterialTheme.typography.labelLarge, color = neu().muted)
                 NeuSegmented(UserKind.entries.map { it.label }, UserKind.entries.indexOf(kind), { model.saveKind(UserKind.entries[it]) })
                 TextButton(onClick = { categories = !categories }, modifier = Modifier.semantics {
@@ -312,6 +322,23 @@ internal fun SettingsScreen(
     }
 }
 
+/** Haptic on/off (v2.2.0). Reduced Motion follows the system animation scale, so it has no switch here. */
+@Composable
+private fun HapticSetting() {
+    val motion = LocalTzMotionSettings.current
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 56.dp)
+            .toggleable(motion.hapticsEnabled, role = Role.Switch, onValueChange = { motion.setHaptics(it) })
+            .testTag("haptic-setting"),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Column(Modifier.weight(1f)) {
+            SettingRowTitle("Haptic", "Getaran halus saat menekan dan menyelesaikan. Animasi ikut setelan sistem.")
+        }
+        androidx.compose.material3.Switch(checked = motion.hapticsEnabled, onCheckedChange = null)
+    }
+}
+
 @Composable
 private fun SettingRowTitle(title: String, detail: String) {
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -327,9 +354,9 @@ private fun SettingsGroup(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val neu = neu()
-    val rotation by animateFloatAsState(if (expanded) 180f else 0f, label = "settings-chevron")
+    val rotation by animateFloatAsState(if (expanded) 180f else 0f, TzMotion.spatial(tzReduced()), label = "settings-chevron")
     NeuCard(Modifier.fillMaxWidth().padding(vertical = 6.dp), border = if (expanded) neu.accent.copy(alpha = .55f) else null) {
-        Column(Modifier.animateContentSize()) {
+        Column(Modifier.animateContentSize(TzMotion.spatial(tzReduced()))) {
             Row(
                 Modifier.fillMaxWidth().heightIn(min = 68.dp)
                     .clickable(role = Role.Button, onClickLabel = if (expanded) "Tutup grup" else "Buka grup", onClick = toggle)

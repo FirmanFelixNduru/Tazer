@@ -19,6 +19,14 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -236,25 +244,30 @@ internal fun TodayScreen(
         }
         items(rows.size, key = { rows[it].id }) { index ->
             val row = rows[index]
-            if (index > 0) {
-                val previousEnd = previousEnds[index - 1]
-                val gap = ((row.start - previousEnd) / 60_000).toInt()
-                val previous = rows[index - 1]
-                val jeda = if (previous.layer == PlannerLayer.TASK && row.layer == PlannerLayer.TASK) maxOf(buffer, focusPreset.breakMinutes) else buffer
-                val restore = if (row.raised) ({
-                    model.restoreRaised(day.toEpochDay(), setOfNotNull(row.routine?.routine?.id), setOfNotNull(row.session?.taskId))
-                }) else null
-                if (restore == null && TimelineGaps.kind(gap, jeda) == GapKind.FREE) {
-                    val left = TimelineGaps.remaining(minuteOf(previousEnd), minuteOf(row.start), buffer, nowMinute.takeIf { day == today })
-                    FreeTimeCard(TimelineGaps.freeMinutes(gap, jeda), left, previousEnd, row.start, row.title, zone,
-                        raisable = !state.busy && raiseSlot(index) != null) { raiseAt = row.id; raisePick = null }
-                } else {
-                    JedaLine(gap, previousEnd, row.start, zone, restore = restore.takeIf { gap >= 0 }, enabled = !state.busy) { bufferSheet = true }
+            val reduced = tzReduced()
+            // v2.2.0 timeline motion: blocks glide to their new slot when Naikkan, Lagi Sibuk, Atur Ulang or Kembalikan moves them.
+            Column(Modifier.fillMaxWidth().animateItem(fadeInSpec = TzMotion.effects(reduced), placementSpec = TzMotion.spatial(reduced), fadeOutSpec = TzMotion.effects(reduced))
+                .animateContentSize(TzMotion.spatial(reduced))) {
+                if (index > 0) {
+                    val previousEnd = previousEnds[index - 1]
+                    val gap = ((row.start - previousEnd) / 60_000).toInt()
+                    val previous = rows[index - 1]
+                    val jeda = if (previous.layer == PlannerLayer.TASK && row.layer == PlannerLayer.TASK) maxOf(buffer, focusPreset.breakMinutes) else buffer
+                    val restore = if (row.raised) ({
+                        model.restoreRaised(day.toEpochDay(), setOfNotNull(row.routine?.routine?.id), setOfNotNull(row.session?.taskId))
+                    }) else null
+                    if (restore == null && TimelineGaps.kind(gap, jeda) == GapKind.FREE) {
+                        val left = TimelineGaps.remaining(minuteOf(previousEnd), minuteOf(row.start), buffer, nowMinute.takeIf { day == today })
+                        FreeTimeCard(TimelineGaps.freeMinutes(gap, jeda), left, previousEnd, row.start, row.title, zone,
+                            raisable = !state.busy && raiseSlot(index) != null) { raiseAt = row.id; raisePick = null }
+                    } else {
+                        JedaLine(gap, previousEnd, row.start, zone, restore = restore.takeIf { gap >= 0 }, enabled = !state.busy) { bufferSheet = true }
+                    }
                 }
-            }
-            // A raised block that runs into the next one shows `Melebihi slot`.
-            val overflow = row.raised && rows.drop(index + 1).any { it.start < row.end && it.end > row.start }
-            DayEntry(row, state, zone, day == today, model, openFocus, editRoutine, overflow) { shiftRow = row.id }
+                // A raised block that runs into the next one shows `Melebihi slot`.
+                val overflow = row.raised && rows.drop(index + 1).any { it.start < row.end && it.end > row.start }
+                DayEntry(row, state, zone, day == today, model, openFocus, editRoutine, overflow) { shiftRow = row.id }
+                    }
         }
         if (layers.routines.unplaced.isNotEmpty() || layers.routines.deferred.isNotEmpty()) item {
             NeuCard(Modifier.fillMaxWidth().padding(top = 8.dp)) {
@@ -290,16 +303,21 @@ internal fun TodayScreen(
         val (slot, candidates) = found
         val choices = candidates.mapNotNull { block -> flexible.firstOrNull { it.first == block } }
         val picked = choices.firstOrNull { keyOf(it.first) == raisePick }
-        if (picked == null) {
-            RaisePickerSheet(day, day == today, slot, choices, zone, close = { raiseAt = null }) { raisePick = keyOf(it) }
-        } else {
-            val (block, pickedRow) = picked
+        val confirm = picked?.let { (block, pickedRow) ->
             val next = rows.firstOrNull { it.start >= dayStart + slot.gapEnd * 60_000L && it.id != pickedRow.id }
-            RaiseConfirmSheet(pickedRow.title, day, slot, block.durationMinutes, buffer, next?.let { it.title to formatTime(it.start, zone) },
-                back = { raisePick = null }, close = { raiseAt = null; raisePick = null }) {
+            RaiseConfirm(pickedRow.title, slot, block.durationMinutes, next?.let { it.title to formatTime(it.start, zone) }) {
                 model.raiseSchedule(day.toEpochDay(), TimelineGaps.place(slot, block))
                 raiseAt = null
                 raisePick = null
+            }
+        }
+        val held = remember { arrayOfNulls<RaiseConfirm>(1) }
+        if (confirm != null) held[0] = confirm
+        RaiseFlowSheet(step = if (picked == null) 0 else 1, close = { raiseAt = null; raisePick = null }) { step ->
+            if (step == 0) RaisePickerBody(day, day == today, slot, choices, zone, close = { raiseAt = null }) { raisePick = keyOf(it) }
+            else held[0]?.let { c ->
+                RaiseConfirmBody(c.title, day, c.slot, c.duration, buffer, c.next,
+                    back = { raisePick = null }, close = { raiseAt = null; raisePick = null }, raise = c.raise)
             }
         }
     }
@@ -484,18 +502,43 @@ private val PickerDateFormat = DateTimeFormatter.ofPattern("d MMM", Indonesian)
 private val ConfirmDateFormat = DateTimeFormatter.ofPattern("dd MMMM yyyy", Indonesian)
 
 /**
- * Naikkan Jadwal, step 1 (v2.0.2): a half-page sheet listing the flexible blocks of the date that can fill the free
- * slot, each with its kind, category, duration, original start and a `✓ Muat` / `⚠ Lebih +X mnt` badge.
+ * One sheet for both Naikkan Jadwal steps (v2.2.0): step 1 -> step 2 is a shared horizontal slide with the spatial
+ * spring, so the pair reads as one flow instead of two sheets swapping. Reduced Motion snaps.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun RaisePickerSheet(
+private fun RaiseFlowSheet(step: Int, close: () -> Unit, content: @Composable (Int) -> Unit) {
+    val reduced = tzReduced()
+    ModalBottomSheet(onDismissRequest = close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = neu().canvas) {
+        AnimatedContent(
+            targetState = step,
+            transitionSpec = {
+                val dir = TzMotion.stepDirection(initialState, targetState)
+                (slideInHorizontally(TzMotion.spatial(reduced)) { it * dir } + fadeIn(TzMotion.effects(reduced))) togetherWith
+                    (slideOutHorizontally(TzMotion.spatial(reduced)) { -it * dir / 3 } + fadeOut(TzMotion.effects(reduced))) using
+                    SizeTransform(clip = true) { _, _ -> TzMotion.spatial(reduced) }
+            },
+            label = "raise-step",
+        ) { content(it) }
+    }
+}
+
+/** Everything the confirm step needs, kept while step 2 slides out on Tidak so the exit never reads a null pick. */
+private class RaiseConfirm(
+    val title: String, val slot: FreeSlot, val duration: Int, val next: Pair<String, String>?, val raise: () -> Unit,
+)
+
+/**
+ * Naikkan Jadwal, step 1 (v2.0.2): a half-page sheet listing the flexible blocks of the date that can fill the free
+ * slot, each with its kind, category, duration, original start and a `✓ Muat` / `⚠ Lebih +X mnt` badge.
+ */
+@Composable
+private fun RaisePickerBody(
     day: LocalDate, isToday: Boolean, slot: FreeSlot, choices: List<Pair<FlexibleBlock, DayRow>>, zone: ZoneId,
     close: () -> Unit, pick: (FlexibleBlock) -> Unit,
 ) {
     val neu = neu()
-    // Sized to its content (about half the screen), so the actions are never below the fold.
-    ModalBottomSheet(onDismissRequest = close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = neu.canvas) {
+    run {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 24.dp)
             .navigationBarsPadding().testTag("raise-picker"), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Naikkan Jadwal", style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
@@ -534,9 +577,8 @@ private fun RaisePickerSheet(
  * Naikkan Jadwal, step 2 (v2.0.2): `Ingin menaikkan jadwal?` with the date and the new time, a `Perlu
  * Diperhatikan` box (calm when the block fits, red when it overflows the free time) and `Tidak` / `Ya`.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun RaiseConfirmSheet(
+private fun RaiseConfirmBody(
     title: String, day: LocalDate, slot: FreeSlot, duration: Int, buffer: Int, next: Pair<String, String>?,
     back: () -> Unit, close: () -> Unit, raise: () -> Unit,
 ) {
@@ -544,8 +586,7 @@ private fun RaiseConfirmSheet(
     val over = TimelineGaps.overBy(slot, duration)
     val end = slot.target + duration
     val warn = fitColors(true)
-    // Sized to its content (about half the screen), so the actions are never below the fold.
-    ModalBottomSheet(onDismissRequest = close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = neu.canvas) {
+    run {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 24.dp)
             .navigationBarsPadding().testTag("raise-confirm-sheet"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("Ingin menaikkan jadwal?", style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),

@@ -5,6 +5,9 @@ import androidx.compose.runtime.CompositionLocalProvider
 import android.content.Intent
 import android.os.PowerManager
 import android.provider.Settings
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -82,6 +85,18 @@ internal fun WorkSession.isOvertime(clock: FocusMoment): Boolean =
         (state == WorkSessionState.PAUSED && pausedRemainingMs?.let { it <= 0 } == true) ||
         (state in TickingFocusStates && timerBootId == clock.bootId && cutoffElapsedMs?.let { clock.elapsedMs >= it } == true)
 
+/** Share of the planned focus time already used, for the progress ring; 1 once overtime starts. */
+internal fun WorkSession.progressFraction(clock: FocusMoment, overtime: Boolean): Float {
+    val total = plannedMinutes * 60_000f
+    if (overtime || total <= 0f) return 1f
+    val remaining = when {
+        state == WorkSessionState.PAUSED -> (pausedRemainingMs ?: return 0f).toFloat()
+        timerBootId != clock.bootId || cutoffElapsedMs == null -> return 0f
+        else -> (cutoffElapsedMs - clock.elapsedMs).toFloat()
+    }
+    return TzMotion.ringFraction(remaining, total)
+}
+
 internal fun WorkSession.timerText(clock: FocusMoment, overtime: Boolean): String {
     val cutoff = cutoffElapsedMs
     val duration = when {
@@ -154,8 +169,16 @@ internal fun FocusScreen(
                         TazerIcon(TazerGlyph.Timer)
                         Text(status, style = MaterialTheme.typography.titleMedium)
                     }
-                    Text(session.timerText(clock, overtime),
-                        style = MaterialTheme.typography.displayMedium.copy(fontFeatureSettings = "tnum"))
+                    val clockText = session.timerText(clock, overtime)
+                    val running = session.state in TickingFocusStates && !overtime
+                    val breath = rememberBreathScale(running)
+                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        Box(Modifier.size(232.dp).graphicsLayer { scaleX = breath; scaleY = breath }, contentAlignment = Alignment.Center) {
+                            TzProgressRing(session.progressFraction(clock, overtime), neu().accent, neu().outline.copy(alpha = .35f), Modifier.matchParentSize())
+                            RollingClock(clockText, (if (clockText.length > 6) MaterialTheme.typography.displaySmall else MaterialTheme.typography.displayMedium)
+                                .copy(fontFeatureSettings = "tnum"))
+                        }
+                    }
                 }
                 }
             }

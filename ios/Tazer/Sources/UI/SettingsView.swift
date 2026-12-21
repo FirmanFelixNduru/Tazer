@@ -29,6 +29,7 @@ public struct SettingsView: View {
 
     // All 5 groups start collapsed on launch (matches UI_NEUMORPHIC_SPEC v2.0.1)
     @State private var openGroup: Int? = nil
+    @AppStorage(TzHaptics.key) private var hapticsOn = true
     @State private var showSettingsModeSheet = false
 
     // Notification states
@@ -113,6 +114,20 @@ public struct SettingsView: View {
                                 .accessibilityLabel("Warna aksen \(accent.label)")
                             }
                         }
+
+                        // v2.2.0: haptics on by default; animation follows the system Reduce Motion setting.
+                        Toggle(isOn: $hapticsOn) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Haptic")
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundColor(neu.ink)
+                                Text("Getaran halus saat menekan dan menyelesaikan. Animasi ikut setelan Reduce Motion sistem.")
+                                    .font(.caption2)
+                                    .foregroundColor(neu.muted)
+                            }
+                        }
+                        .accessibilityIdentifier("toggle-haptic")
+                        .padding(.top, 6)
                     }
                 }
 
@@ -153,7 +168,7 @@ public struct SettingsView: View {
                     index: 4,
                     icon: "externaldrive.fill",
                     title: "Data & Aplikasi",
-                    summary: "Backup JSON · .ics · Tazer iOS v2.1.1"
+                    summary: "Backup JSON · .ics · Tazer iOS v2.2.0"
                 ) {
                     dataAndAppContent
                 }
@@ -256,7 +271,7 @@ public struct SettingsView: View {
         return NeuCard(cornerRadius: 20, padding: 14) {
             VStack(alignment: .leading, spacing: 0) {
                 Button {
-                    withAnimation(.easeOut(duration: 0.2)) {
+                    TzMotion.with(TzMotion.spatial) {
                         openGroup = isOpen ? nil : index
                     }
                 } label: {

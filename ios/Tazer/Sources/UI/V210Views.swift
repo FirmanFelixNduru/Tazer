@@ -30,6 +30,8 @@ public struct DayStatusRail: View {
             .frame(minHeight: 44)
             .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(neu.recessed))
             .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(neu.outline.opacity(0.4), lineWidth: 1))
+            // v2.2.0: the Kembalikan rail eases in from above and out again.
+            .transition(.move(edge: .top).combined(with: .opacity))
         }
     }
 }
@@ -124,7 +126,7 @@ public struct DayCaption: View {
                 .lineLimit(2)
                 .frame(minHeight: 44, alignment: .leading)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(TzPressStyle())
         .accessibilityLabel("Atur Hari. Mode \(mode.label), \(blocks) blok, jeda \(buffer) menit")
         .accessibilityIdentifier("chip-day-mode")
     }
@@ -155,7 +157,7 @@ private struct DayModeChoices: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(TzPressStyle())
                 .accessibilityLabel(mode.label)
                 .accessibilityIdentifier("daymode-\(mode.rawValue)")
             }
@@ -219,7 +221,7 @@ public struct AturHariSheet: View {
                                             .frame(maxWidth: .infinity, minHeight: 36)
                                     }
                                 }
-                                .buttonStyle(.plain)
+                                .buttonStyle(TzPressStyle())
                                 .accessibilityLabel("Lagi Sibuk, \(mode.label)")
                                 .accessibilityIdentifier("busy-\(mode.rawValue)")
                             }

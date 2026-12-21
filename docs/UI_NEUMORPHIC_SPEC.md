@@ -105,3 +105,27 @@ Kotak **Remember Me** (default aktif) disimpan di SharedPreferences `tazer_login
 2. **Status rail.** Kartu recessed 48 dp di bawah date strip, hanya saat ada geseran: `Jadwal digeser · … [Kembalikan]`. Tidak ada chip lagi di atas timeline; FAB `+` tunggal tidak berubah.
 3. **Statistik terpadu.** Urutan: navigasi minggu, Refleksi Mingguan (kartu hero dengan bar progres), Fokus harian, Jam Produktif Terbaik, Akurasi & Kalibrasi Estimasi (Terapkan hanya `weeksAgo == 0`), Fokus per kategori. Refleksi Mingguan tidak lagi muncul di Hari Ini maupun Pengaturan.
 
+
+## Motion (v2.2.0) — profil A "Tactile Neumorphic Spring"
+
+Riset dan perbandingan profil: `Tazer-v2.2.0-Motion-Plan.md` (bukti rilis). Animasi 100% native (Compose dan SwiftUI), tanpa Lottie/Rive. Konversi pegas: `response = 2π / √stiffness`, `dampingFraction = dampingRatio`.
+
+| Token | Compose (`Motion.kt` → `TzMotion`) | SwiftUI (`Motion.swift` → `TzMotion`) |
+| --- | --- | --- |
+| `press` (tekan, scale 0,97) | `spring(0.90, 1400)` | `.spring(response: 0.17, dampingFraction: 0.90)` |
+| `spatial` (geser blok, pil, sheet) | `spring(0.85, 700)` | `.spring(response: 0.24, dampingFraction: 0.85)` |
+| `spatialSlow` | `spring(0.90, 380)` | `.spring(response: 0.32, dampingFraction: 0.90)` |
+| `celebrate` (satu denyut) | `spring(0.60, 800)` | `.spring(response: 0.22, dampingFraction: 0.60)` |
+| `effects` | `tween(160, FastOutSlowIn)` | `.easeOut(duration: 0.16)` |
+| `effectsSlow` | `tween(300, FastOutSlowIn)` | `.easeInOut(duration: 0.30)` |
+| stagger | 14 ms, maks 6 item | 14 ms, maks 6 item |
+| napas fokus | `tween(4000)` skala 1→1,04 | `.easeInOut(2).repeatForever` skala 1→1,04 |
+
+Aturan:
+1. **Tekan taktil**: `Modifier.tzRaised` (Android) dan `TzPressStyle` (iOS) menskalakan ke 0,97, melemahkan bayangan (alpha/offset saja, blur radius tidak dianimasikan per frame), dan memicu satu tick haptic. Pengamatan tidak mengonsumsi sentuhan, sehingga ripple dan `clickable` tetap bekerja.
+2. **Hari Ini**: blok timeline bergeser dengan `animateItem()` (kunci stabil = id baris) / `withAnimation(spatial)`; rail `Kembalikan` masuk lewat `AnimatedVisibility` / `.transition(.move(edge: .top))`; date strip memakai satu pil yang meluncur; konten hari bergeser searah tanggal; Naikkan Jadwal 2 langkah memakai satu sheet dengan slide horizontal bersama.
+3. **Centang**: kotak terisi aksen, tanda centang tergambar (`PathMeasure` / `trim`), coretan mengalir, satu denyut `celebrate`, haptic konfirmasi; tugas selesai memberi haptic sukses.
+4. **Focus Timer**: angka bergulir (`AnimatedContent` per digit / `contentTransition(.numericText(countsDown: true))`), cincin progres, napas halus hanya saat berjalan. Napas berhenti saat aplikasi tidak aktif dan tidak menyentuh Foreground Service atau notifikasi timer.
+5. **Navigasi dan Statistik**: pil tab bawah meluncur dan layar crossfade; batang Statistik tumbuh dengan stagger 14 ms dan persen Refleksi menghitung naik, hanya saat tab dibuka atau minggu berganti.
+6. **Reduced Motion**: Android membaca `Settings.Global.ANIMATOR_DURATION_SCALE == 0` (live lewat `ContentObserver`) dan mengganti semua pegas dengan `snap()`; iOS membaca `accessibilityReduceMotion` (plus argumen uji `-UITestReduceMotion`) dan menghapus pegas, gelombang napas, dan perayaan. Informasi tidak pernah hanya lewat gerak.
+7. **Haptic**: default aktif, ada saklar di Pengaturan > Tampilan; Android memakai `HapticFeedback` Compose, iOS memakai `UIImpactFeedbackGenerator`/`UINotificationFeedbackGenerator` (kompatibel iOS 16).

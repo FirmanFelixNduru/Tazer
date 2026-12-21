@@ -48,16 +48,17 @@ struct RootShellView: View {
                     } else {
                         switch appStore.selectedTab {
                         case .today:
-                            TodayView()
+                            TodayView().transition(.opacity)
                         case .tasks:
-                            TasksView()
+                            TasksView().transition(.opacity)
                         case .calendar:
-                            CalendarView()
+                            CalendarView().transition(.opacity)
                         case .statistics:
-                            StatisticsView()
+                            StatisticsView().transition(.opacity)
                         }
                     }
                 }
+                .tzAnimation(TzMotion.effects, value: appStore.selectedTab)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
 
@@ -84,7 +85,7 @@ struct RootShellView: View {
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
-        .animation(.easeOut(duration: 0.2), value: appStore.toastMessage)
+        .tzAnimation(TzMotion.spatial, value: appStore.toastMessage)
         .environment(\.neu, palette)
         .preferredColorScheme(preferredScheme)
         .sheet(isPresented: $appStore.showPackageForm) {
@@ -114,7 +115,7 @@ private struct TopHeaderBar: View {
         HStack(spacing: 12) {
             if appStore.showSettings {
                 NeuFillIconButton(systemImage: "chevron.left", label: "Kembali") {
-                    withAnimation(.easeOut(duration: 0.18)) {
+                    TzMotion.with(TzMotion.spatial) {
                         appStore.showSettings = false
                     }
                 }
@@ -136,7 +137,7 @@ private struct TopHeaderBar: View {
                 }
                 Spacer()
                 NeuFillIconButton(systemImage: "gearshape.fill", label: "Pengaturan") {
-                    withAnimation(.easeOut(duration: 0.18)) {
+                    TzMotion.with(TzMotion.spatial) {
                         appStore.showSettings = true
                     }
                 }
@@ -153,13 +154,15 @@ private struct TopHeaderBar: View {
 private struct FloatingTabBar: View {
     @Environment(\.neu) private var neu
     @Binding var selected: RootTab
+    @Namespace private var pillSpace
 
     var body: some View {
         HStack(spacing: 4) {
             ForEach(RootTab.allCases) { tab in
                 let active = selected == tab
                 Button {
-                    withAnimation(.easeOut(duration: 0.18)) {
+                    if selected != tab { TzHaptics.soft() }
+                    TzMotion.with(TzMotion.spatial) {
                         selected = tab
                     }
                 } label: {
@@ -176,13 +179,15 @@ private struct FloatingTabBar: View {
                     .background(
                         Group {
                             if active {
+                                // v2.2.0: one floating pill glides between tabs.
                                 RoundedRectangle(cornerRadius: 20, style: .continuous)
                                     .fill(neu.fill)
+                                    .matchedGeometryEffect(id: "tab-pill", in: pillSpace)
                             }
                         }
                     )
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(TzPressStyle())
                 .accessibilityIdentifier("tab-\(tab.rawValue)")
             }
         }
@@ -245,6 +250,6 @@ private struct FloatingTimerDeck: View {
                     .stroke(isOver ? neu.error : neu.outline.opacity(0.6), lineWidth: 1.2)
             )
         }
-        .buttonStyle(.plain)
+        .buttonStyle(TzPressStyle())
     }
 }

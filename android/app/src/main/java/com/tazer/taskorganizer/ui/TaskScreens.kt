@@ -137,6 +137,8 @@ internal fun TasksScreen(
     val taskSubtasks = remember(workspace.subtasks) { workspace.subtasks.groupBy(Subtask::taskId) }
     val risks = remember(state.risks) { state.risks.associateBy { it.taskId } }
     var deleteId by rememberSaveable { mutableStateOf<String?>(null) }
+    val reducedMotion = tzReduced()
+    val haptics = rememberTzHaptics()
     var reopenId by rememberSaveable { mutableStateOf<String?>(null) }
     val taskToDelete = tasks.firstOrNull { it.id == deleteId }
     val taskToReopen = tasks.firstOrNull { it.id == reopenId }
@@ -156,7 +158,8 @@ internal fun TasksScreen(
         } else if (tasks.isEmpty()) item(key = "no-match") { FilteredEmpty(archived) { setQuery(TaskQuery()) } }
         items(tasks, key = { it.id }) { task ->
             val sessions = taskSessions[task.id].orEmpty()
-            NeuCard(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+            NeuCard(Modifier.fillMaxWidth().padding(vertical = 4.dp)
+                .animateItem(fadeInSpec = TzMotion.effects(reducedMotion), placementSpec = TzMotion.spatial(reducedMotion), fadeOutSpec = TzMotion.effects(reducedMotion))) {
             // Generous bottom inset so the card edge clears the Edit / Check / Share / Delete row.
             Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(task.title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
@@ -194,7 +197,7 @@ internal fun TasksScreen(
                         TaskAction(TazerGlyph.Edit, "Edit tugas ${task.title}", MaterialTheme.colorScheme.onSurface,
                             !state.busy) { onEdit(task) }
                         val success = if (LocalTazerDark.current) Color(0xFF84D39A) else Color(0xFF146634)
-                        TaskAction(TazerGlyph.Check, "Tandai selesai ${task.title}", success, !state.busy) { model.finishTask(task) }
+                        TaskAction(TazerGlyph.Check, "Tandai selesai ${task.title}", success, !state.busy) { haptics.success(); model.finishTask(task) }
                     }
                     TaskAction(TazerGlyph.Share, "Bagikan tugas ${task.title}", MaterialTheme.colorScheme.onSurface,
                         true) { share(task) }

@@ -84,7 +84,7 @@ public struct TasksView: View {
                                         Image(systemName: "xmark.circle.fill")
                                             .foregroundColor(neu.muted)
                                     }
-                                    .buttonStyle(.plain)
+                                    .buttonStyle(TzPressStyle())
                                 }
                             }
                             .padding(.horizontal, 14)
@@ -105,7 +105,7 @@ public struct TasksView: View {
                             .background(Capsule().fill(query.filterCount > 0 ? neu.fill : neu.surface))
                             .overlay(Capsule().stroke(query.filterCount > 0 ? neu.fill : neu.outline, lineWidth: 1))
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(TzPressStyle())
                     }
 
                     if query.isActive {
@@ -171,9 +171,11 @@ public struct TasksView: View {
                                     }
                                 }
                             )
+                            .transition(.opacity.combined(with: .scale(scale: 0.96)))
                         }
                     }
                 }
+                .tzAnimation(TzMotion.spatial, value: displayed.map(\.id))
                 .padding(.horizontal, 18)
                 .padding(.top, 4)
                 .padding(.bottom, 140)
@@ -194,7 +196,7 @@ public struct TasksView: View {
                             .shadow(color: neu.shade.opacity(0.9), radius: 8, x: 2, y: 4)
                     )
             }
-            .buttonStyle(.plain)
+            .buttonStyle(TzPressStyle())
             .accessibilityLabel("Tambah tugas")
             .padding(.trailing, 18)
             .padding(.bottom, appStore.activeFocusSession != nil ? 156 : 88)
@@ -286,7 +288,7 @@ private struct TaskCardRow: View {
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(TzPressStyle())
 
                 HStack(spacing: 12) {
                     Label("\(formattedShortDate(deadlineDay)) \(formatEpochClock(task.deadlineAt, timeZone: timeZone))", systemImage: "calendar.badge.exclamationmark")
@@ -342,7 +344,10 @@ private struct TaskCardRow: View {
                         }
                         .accessibilityLabel("Bagikan tugas")
                         NeuIconAction(systemImage: "pencil", label: "Edit tugas", action: onEdit)
-                        NeuIconAction(systemImage: "checkmark", label: "Tandai selesai", tint: neu.accent, action: onDone)
+                        NeuIconAction(systemImage: "checkmark", label: "Tandai selesai", tint: neu.accent) {
+                            TzHaptics.success()
+                            onDone()
+                        }
                         NeuIconAction(systemImage: "trash", label: "Hapus tugas", tint: neu.error, action: onDelete)
                     }
                 }
@@ -392,21 +397,9 @@ private struct TaskDetailSheet: View {
                                         .foregroundColor(neu.muted)
                                 } else {
                                     ForEach(subs) { st in
-                                        Button {
+                                        TzSubtaskRow(title: st.title, completed: st.completed) {
                                             appStore.toggleSubtask(id: st.id)
-                                        } label: {
-                                            HStack(spacing: 10) {
-                                                Image(systemName: st.completed ? "checkmark.circle.fill" : "circle")
-                                                    .foregroundColor(st.completed ? neu.accent : neu.outline)
-                                                Text(st.title)
-                                                    .font(.subheadline)
-                                                    .foregroundColor(st.completed ? neu.muted : neu.ink)
-                                                    .strikethrough(st.completed)
-                                                Spacer()
-                                            }
-                                            .padding(.vertical, 3)
                                         }
-                                        .buttonStyle(.plain)
                                     }
                                 }
                             }
@@ -519,6 +512,6 @@ private struct TaskFilterSheet: View {
                 .background(Capsule().fill(selected ? neu.fill : neu.surface))
                 .overlay(Capsule().stroke(selected ? neu.fill : neu.outline.opacity(0.6), lineWidth: 1))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(TzPressStyle())
     }
 }

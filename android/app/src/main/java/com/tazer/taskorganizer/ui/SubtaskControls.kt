@@ -78,6 +78,7 @@ internal fun SubtaskEditor(
     onSave: (ChecklistItem?, String, () -> Unit) -> Unit,
     onDelete: (ChecklistItem) -> Unit,
 ) {
+    val haptics = rememberTzHaptics()
     var title by rememberSaveable { mutableStateOf("") }
     val closeEditor = {
         onEditKey(null)
@@ -107,13 +108,13 @@ internal fun SubtaskEditor(
                                 value = item.draft.completed,
                                 enabled = enabled,
                                 role = Role.Checkbox,
-                                onValueChange = { onChecked(item, it) },
+                                onValueChange = { if (it) haptics.confirm() else haptics.soft(); onChecked(item, it) },
                             ),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Checkbox(checked = item.draft.completed, onCheckedChange = null, enabled = enabled)
-                            Text(item.draft.title, style = MaterialTheme.typography.bodyMedium)
+                            TzCheck(item.draft.completed, enabled)
+                            TzStrikeText(item.draft.title, item.draft.completed)
                         }
                         IconButton(enabled = canEditOther, onClick = { edit(item) }) {
                             TazerIcon(TazerGlyph.Edit, "Edit subtask ${item.draft.title}")

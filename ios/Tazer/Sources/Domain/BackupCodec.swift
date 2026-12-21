@@ -54,7 +54,7 @@ public enum TazerBackupCodec {
     public static let maxBytes = 8 * 1024 * 1024
     private static let maxRows = 20_000
 
-    public static func encode(_ data: BackupData, exportedAtMs: Int64, appVersion: String = "2.1.1") throws -> String {
+    public static func encode(_ data: BackupData, exportedAtMs: Int64, appVersion: String = "2.2.0") throws -> String {
         let iso = ISO8601DateFormatter()
         iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         let exportedDate = Date(timeIntervalSince1970: Double(exportedAtMs) / 1000.0)

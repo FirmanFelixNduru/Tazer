@@ -229,11 +229,14 @@ private fun WeeklyReflectionCard(review: WeeklyReview, modifier: Modifier = Modi
             Text("7 hari pada minggu yang dipilih", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text("Jam fokus: ${focusMinutes / 60} j ${focusMinutes % 60} m dari target ${targetMinutes / 60} j",
                 style = MaterialTheme.typography.titleMedium)
+            // v2.2.0: the fill grows and the percentage counts up when the week is shown or changed.
+            val fill = rememberGrow(review.progressPercent / 100f, 0, review.progressPercent to review.focusMs)
+            val percent = rememberCountUp(review.progressPercent, review.progressPercent to review.focusMs)
             Box(Modifier.fillMaxWidth().height(8.dp).neumorphicInset(neu, 4.dp, 1.dp).clip(RoundedCornerShape(4.dp))
                 .clearAndSetSemantics { }) {
-                Box(Modifier.fillMaxWidth(review.progressPercent / 100f).height(8.dp).background(neu.accent))
+                Box(Modifier.fillMaxWidth(fill.value.coerceIn(0f, 1f)).height(8.dp).background(neu.accent))
             }
-            Text("${review.progressPercent}% tercapai", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("$percent% tercapai", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text("${review.completedTasks} tugas · ${review.completedRoutines} rutinitas selesai", style = MaterialTheme.typography.bodyMedium)
         }
     }
@@ -292,6 +295,8 @@ private fun DailyFocusChart(days: List<DailyFocus>, integerFormat: NumberFormat)
     val scheme = MaterialTheme.colorScheme
     val peakMs = days.maxOf(DailyFocus::workMs)
     val labelStyle = MaterialTheme.typography.labelSmall
+    // v2.2.0: bars grow from the baseline with a 14 ms stagger when the card shows or the week changes.
+    val grows = days.mapIndexed { index, _ -> rememberGrow(1f, index, days) }
     Canvas(Modifier.fillMaxWidth().height(if (peakMs > 0) 120.dp else 24.dp)) {
         val columnWidth = size.width / days.size
         val barWidth = (columnWidth * 0.58f).coerceAtMost(36.dp.toPx())
@@ -299,7 +304,7 @@ private fun DailyFocusChart(days: List<DailyFocus>, integerFormat: NumberFormat)
         drawLine(scheme.outlineVariant, Offset(0f, baseline), Offset(size.width, baseline), strokeWidth = 1.dp.toPx())
         days.forEachIndexed { index, day ->
             if (day.workMs > 0) {
-                val height = (day.workMs.toDouble() / peakMs * baseline).toFloat().coerceAtLeast(2.dp.toPx())
+                val height = ((day.workMs.toDouble() / peakMs * baseline).toFloat().coerceAtLeast(2.dp.toPx()) * grows[index].value.coerceAtLeast(0f))
                 drawRoundRect(
                     color = scheme.primary,
                     topLeft = Offset(columnWidth * (index + 0.5f) - barWidth / 2, baseline - height),

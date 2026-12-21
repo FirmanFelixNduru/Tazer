@@ -230,7 +230,7 @@ public struct NeuSegmented: View {
             ForEach(Array(options.enumerated()), id: \.offset) { index, label in
                 let active = index == selected
                 Button {
-                    withAnimation(.easeOut(duration: 0.18)) {
+                    TzMotion.with(TzMotion.spatial) {
                         onSelect(index)
                     }
                 } label: {
@@ -251,7 +251,7 @@ public struct NeuSegmented: View {
                             }
                         )
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(TzPressStyle())
             }
         }
         .padding(4)
@@ -313,7 +313,7 @@ public struct NeuPrimaryButton: View {
                     .shadow(color: disabled ? .clear : neu.shade.opacity(0.75), radius: 5, x: 2, y: 3)
             )
         }
-        .buttonStyle(.plain)
+        .buttonStyle(TzPressStyle())
         .disabled(disabled)
     }
 }
@@ -359,7 +359,7 @@ public struct NeuOutlineButton: View {
             .background(Capsule().fill(neu.surface))
             .overlay(Capsule().stroke(destructive ? neu.error.opacity(0.7) : neu.outline, lineWidth: 1))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(TzPressStyle())
     }
 }
 
@@ -387,7 +387,7 @@ public struct NeuFillIconButton: View {
                         .shadow(color: neu.shade.opacity(0.75), radius: 5, x: 2, y: 3)
                 )
         }
-        .buttonStyle(.plain)
+        .buttonStyle(TzPressStyle())
         .accessibilityLabel(label)
     }
 }
@@ -420,7 +420,7 @@ public struct NeuIconAction: View {
                 )
                 .overlay(Circle().stroke(neu.outline.opacity(0.65), lineWidth: 1))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(TzPressStyle())
         .accessibilityLabel(label)
     }
 }

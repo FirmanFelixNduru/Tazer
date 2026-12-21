@@ -174,6 +174,9 @@ public struct TodayView: View {
         )
     }
 
+    @State private var lastEpoch: Int64? = nil
+    private var slideEdgeIsTrailing: Bool { (lastEpoch ?? day.epochDay) <= day.epochDay }
+
     public var body: some View {
         let currentRows = rows
         let prevEnds = previousMaxEnds(for: currentRows)
@@ -203,6 +206,8 @@ public struct TodayView: View {
 
                     DayStatusRail(day: day, today: today)
 
+                    // v2.2.0: the day's blocks slide in from the side the date strip moved toward.
+                    VStack(alignment: .leading, spacing: 12) {
                     // Focus Rhythm banner
                     HStack(spacing: 6) {
                         Image(systemName: "flame.fill")
@@ -214,7 +219,7 @@ public struct TodayView: View {
                         Spacer()
                         if day != today {
                             Button("Ke Hari Ini") {
-                                appStore.selectedDay = today
+                                TzMotion.with(TzMotion.spatial) { appStore.selectedDay = today }
                             }
                             .font(.caption.weight(.semibold))
                             .foregroundColor(neu.accent)
@@ -418,16 +423,26 @@ public struct TodayView: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                         }
                     }
+                
+                    }
+                    .id(day.epochDay)
+                    .transition(.asymmetric(
+                        insertion: .offset(x: slideEdgeIsTrailing ? 36 : -36).combined(with: .opacity),
+                        removal: .opacity))
                 }
                 .padding(.horizontal, 18)
                 .padding(.top, 4)
                 .padding(.bottom, 150)
+                .tzAnimation(TzMotion.spatial, value: currentRows.map { "\($0.id)@\($0.start)" })
+                .tzAnimation(TzMotion.spatial, value: appStore.busyUndo != nil)
+                .tzAnimation(TzMotion.spatial, value: day.epochDay)
+                .onChange(of: day.epochDay) { newValue in lastEpoch = newValue }
             }
             .gesture(
                 DragGesture(minimumDistance: 36, coordinateSpace: .local)
                     .onEnded { value in
                         if abs(value.translation.width) > abs(value.translation.height) * 1.4 {
-                            withAnimation(.easeOut(duration: 0.18)) {
+                            TzMotion.with(TzMotion.spatial) {
                                 if value.translation.width < -40 {
                                     appStore.selectedDay = day.addingDays(1)
                                 } else if value.translation.width > 40 {
@@ -442,7 +457,7 @@ public struct TodayView: View {
             if showAddMenu {
                 neu.canvas.opacity(0.76)
                     .ignoresSafeArea()
-                    .onTapGesture { withAnimation(.easeOut(duration: 0.18)) { showAddMenu = false } }
+                    .onTapGesture { TzMotion.with(TzMotion.spatial) { showAddMenu = false } }
             }
 
             // Single FAB `+` bottom-right above floating tab bar (and above timer deck if active)
@@ -485,7 +500,7 @@ public struct TodayView: View {
                 }
 
                 Button {
-                    withAnimation(.spring(response: 0.25, dampingFraction: 0.8)) {
+                    TzMotion.with(TzMotion.spatial) {
                         showAddMenu.toggle()
                     }
                 } label: {
@@ -500,7 +515,7 @@ public struct TodayView: View {
                                 .shadow(color: neu.shade.opacity(0.9), radius: 8, x: 2, y: 4)
                         )
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(TzPressStyle())
                 .accessibilityLabel(showAddMenu ? "Tutup menu tambah jadwal" : "Tambah jadwal")
                 .accessibilityIdentifier("fab-today-add")
             }
@@ -634,6 +649,7 @@ private struct DateSpinnerStrip: View {
     @Environment(\.neu) private var neu
     @Binding var selectedDay: CivilDate
     let today: CivilDate
+    @Namespace private var pillSpace
 
     private static let dayShort = ["", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min"]
 
@@ -645,7 +661,8 @@ private struct DateSpinnerStrip: View {
                     let isSelected = d == selectedDay
                     let isToday = d == today
                     Button {
-                        withAnimation(.easeOut(duration: 0.16)) { selectedDay = d }
+                        if d != selectedDay { TzHaptics.soft() }
+                        TzMotion.with(TzMotion.spatial) { selectedDay = d }
                     } label: {
                         VStack(spacing: 3) {
                             Text(Self.dayShort[d.isoDayOfWeek])
@@ -658,14 +675,24 @@ private struct DateSpinnerStrip: View {
                         .frame(width: 48, height: 56)
                         .background(
                             RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                .fill(isSelected ? neu.fill : neu.surface)
+                                .fill(neu.surface)
+                        )
+                        .background(
+                            // v2.2.0: one pill glides to the chosen day.
+                            Group {
+                                if isSelected {
+                                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                        .fill(neu.fill)
+                                        .matchedGeometryEffect(id: "date-pill", in: pillSpace)
+                                }
+                            }
                         )
                         .overlay(
                             RoundedRectangle(cornerRadius: 16, style: .continuous)
                                 .stroke(isSelected ? neu.fill : (isToday ? neu.accent : neu.outline.opacity(0.45)), lineWidth: isToday && !isSelected ? 1.5 : 1)
                         )
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(TzPressStyle())
                 }
             }
             .padding(.vertical, 2)
@@ -864,7 +891,7 @@ private struct TimelineBlockCard: View {
                                     .font(.caption.weight(.semibold))
                                     .foregroundColor(neu.accent)
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(TzPressStyle())
                             Spacer()
                             Button("Geser", action: onShift)
                                 .font(.caption.weight(.semibold))
@@ -874,7 +901,7 @@ private struct TimelineBlockCard: View {
                                     .font(.caption.weight(.semibold))
                                     .foregroundColor(neu.muted)
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(TzPressStyle())
                         }
                         .padding(.top, 2)
                     } else if row.layer == .task, let session = row.session {
@@ -929,7 +956,7 @@ private struct AddMenuRow: View {
             }
             .padding(.vertical, 4)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(TzPressStyle())
     }
 }
 
@@ -953,11 +980,21 @@ private struct RaiseTwoStepSheet: View {
         ZStack {
             neu.canvas.ignoresSafeArea()
             ScrollView {
-                if let block = picked, let pair = choices.first(where: { $0.0 == block }) {
-                    stepTwoConfirm(block: block, row: pair.1)
-                } else {
-                    stepOnePicker
+                // v2.2.0: step 1 -> step 2 is one shared horizontal slide on the spatial spring.
+                ZStack(alignment: .top) {
+                    if let block = picked, let pair = choices.first(where: { $0.0 == block }) {
+                        stepTwoConfirm(block: block, row: pair.1)
+                            .transition(.asymmetric(
+                                insertion: .move(edge: .trailing).combined(with: .opacity),
+                                removal: .move(edge: .trailing).combined(with: .opacity)))
+                    } else {
+                        stepOnePicker
+                            .transition(.asymmetric(
+                                insertion: .move(edge: .leading).combined(with: .opacity),
+                                removal: .move(edge: .leading).combined(with: .opacity)))
+                    }
                 }
+                .tzAnimation(TzMotion.spatial, value: picked != nil)
             }
         }
     }
@@ -980,7 +1017,7 @@ private struct RaiseTwoStepSheet: View {
                 let kind = block.routine ? "Rutinitas" : "Tugas"
 
                 Button {
-                    withAnimation(.easeOut(duration: 0.16)) { picked = block }
+                    TzMotion.with(TzMotion.spatial) { picked = block }
                 } label: {
                     HStack(spacing: 10) {
                         VStack(alignment: .leading, spacing: 3) {
@@ -1002,7 +1039,7 @@ private struct RaiseTwoStepSheet: View {
                     .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(neu.surface))
                     .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(neu.outline.opacity(0.55), lineWidth: 1))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(TzPressStyle())
                 .accessibilityIdentifier("raise-candidate-\(idx)")
             }
 
@@ -1077,7 +1114,7 @@ private struct RaiseTwoStepSheet: View {
             // 50/50 Tidak (outlined) & Ya (solid)
             HStack(spacing: 12) {
                 NeuOutlineButton("Tidak", fullWidth: true) {
-                    withAnimation(.easeOut(duration: 0.16)) { picked = nil }
+                    TzMotion.with(TzMotion.spatial) { picked = nil }
                 }
                 .accessibilityIdentifier("raise-btn-no")
 
@@ -1132,9 +1169,22 @@ public struct FocusTimerSheet: View {
                                 .foregroundColor(neu.ink)
                                 .multilineTextAlignment(.center)
 
-                            Text(clock)
-                                .font(.system(size: 56, weight: .bold, design: .rounded).monospacedDigit())
-                                .foregroundColor(isOver ? neu.error : neu.accent)
+                            ZStack {
+                                TzProgressRing(
+                                    fraction: isOver ? 1 : TzMotion.ringFraction(remainingMs: Double(remMs), totalMs: Double(session.plannedMinutes) * 60_000),
+                                    color: isOver ? neu.error : neu.accent
+                                )
+                                Text(clock)
+                                    .font(.system(size: 56, weight: .bold, design: .rounded).monospacedDigit())
+                                    .foregroundColor(isOver ? neu.error : neu.accent)
+                                    .contentTransition(.numericText(countsDown: true))
+                                    .tzAnimation(TzMotion.effects, value: clock)
+                                    .minimumScaleFactor(0.6)
+                                    .lineLimit(1)
+                                    .padding(.horizontal, 28)
+                            }
+                            .frame(width: 236, height: 236)
+                            .tzBreathing(active: (session.state == .running || session.state == .extended) && !isOver)
 
                             Text(statusLabel(session.state, isOver: isOver))
                                 .font(.caption.weight(.semibold))
@@ -1160,6 +1210,7 @@ public struct FocusTimerSheet: View {
                         }
 
                         NeuPrimaryButton("Sudah Selesai", systemImage: "checkmark.circle.fill", fullWidth: true) {
+                            TzHaptics.success()
                             if let tid = task?.id {
                                 appStore.markTaskDone(id: tid)
                             }
@@ -1168,7 +1219,7 @@ public struct FocusTimerSheet: View {
                     }
 
                     NeuOutlineButton("Belum Selesai / Perpanjang", systemImage: "plus.circle", fullWidth: true) {
-                        withAnimation { showExtendOptions.toggle() }
+                        TzMotion.with(TzMotion.spatial) { showExtendOptions.toggle() }
                     }
 
                     if showExtendOptions {
@@ -1216,20 +1267,9 @@ public struct FocusTimerSheet: View {
                                         .font(.subheadline.weight(.bold))
                                         .foregroundColor(neu.ink)
                                     ForEach(subs) { st in
-                                        Button {
+                                        TzSubtaskRow(title: st.title, completed: st.completed) {
                                             appStore.toggleSubtask(id: st.id)
-                                        } label: {
-                                            HStack(spacing: 10) {
-                                                Image(systemName: st.completed ? "checkmark.circle.fill" : "circle")
-                                                    .foregroundColor(st.completed ? neu.accent : neu.outline)
-                                                Text(st.title)
-                                                    .font(.subheadline)
-                                                    .foregroundColor(st.completed ? neu.muted : neu.ink)
-                                                    .strikethrough(st.completed)
-                                                Spacer()
-                                            }
                                         }
-                                        .buttonStyle(.plain)
                                     }
                                 }
                             }

@@ -21,6 +21,35 @@ final class TazerScreenshotTests: XCTestCase {
         captureV210Flow(themeArg: "Dark", prefix: "dark")
     }
 
+    /// v2.2.0: with Reduce Motion (launch flag `-UITestReduceMotion`) every animated flow still works and settles.
+    func testReduceMotionKeepsFlowsUsable() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-UITestMode", "-UITestTheme", "Light", "-UITestReduceMotion"]
+        app.launch()
+
+        let raise = element(app, "btn-naikkan-jadwal")
+        XCTAssertTrue(raise.waitForExistence(timeout: 8), "Expected Naikkan jadwal? on Hari Ini under Reduce Motion")
+        raise.tap()
+        XCTAssertTrue(element(app, "raise-step1-title").waitForExistence(timeout: 5), "Step 1 must open without animation")
+        let cand = element(app, "raise-candidate-0")
+        XCTAssertTrue(cand.waitForExistence(timeout: 3))
+        cand.tap()
+        XCTAssertTrue(element(app, "raise-step2-title").waitForExistence(timeout: 5), "Step 2 must appear under Reduce Motion")
+        let no = element(app, "raise-btn-no")
+        if no.exists { no.tap() }
+        let close = app.buttons["Tutup"]
+        if close.waitForExistence(timeout: 3) { close.tap() }
+
+        let tasks = element(app, "tab-1")
+        XCTAssertTrue(tasks.waitForExistence(timeout: 5))
+        tasks.tap()
+        let stats = element(app, "tab-3")
+        XCTAssertTrue(stats.waitForExistence(timeout: 5))
+        stats.tap()
+        XCTAssertTrue(element(app, "statistik-refleksi").waitForExistence(timeout: 5), "Statistik must render without bar animation")
+        saveScreenshot(named: "reducemotion_review")
+    }
+
     /// v2.1.0: each new sheet is captured in a fresh launch so no dismissal gesture is needed.
     private func captureV210Flow(themeArg: String, prefix: String) {
         func launch() -> XCUIApplication {
